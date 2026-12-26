@@ -1,9 +1,9 @@
 {
-	"name": "mindmap-studio",
-	"displayName": "Mind Map Studio · 知识树",
-	"description": "在 Markdown 中编辑思维导图，支持中文换行、四种结构和两种分支线。",
+	"name": "yumi-mindmap",
+	"displayName": "Yumi Mind Map · 羽思导图",
+	"description": "A lightweight, editable Markdown mind map inspired by Feishu’s mind mapping experience. 羽思导图支持双向编辑、结构化拖放和中文换行。",
 	"version": "0.2.1",
-	"publisher": "local-studio",
+	"publisher": "yumi0606",
 	"private": true,
 	"license": "MIT",
 	"engines": {
@@ -17,7 +17,7 @@
 		"untrustedWorkspaces": {
 			"supported": true,
 			"restrictedConfigurations": [
-				"mindmapStudio.pastedImageFolder"
+				"yumiMindMap.pastedImageFolder"
 			]
 		},
 		"virtualWorkspaces": {
@@ -30,8 +30,8 @@
 	"contributes": {
 		"customEditors": [
 			{
-				"viewType": "mindmapStudio.editor",
-				"displayName": "Mind Map Studio · 知识树",
+				"viewType": "yumiMindMap.editor",
+				"displayName": "Yumi Mind Map · 羽思导图",
 				"selector": [
 					{
 						"filenamePattern": "*.md"
@@ -42,62 +42,62 @@
 		],
 		"commands": [
 			{
-				"command": "mindmapStudio.openAsMindMap",
-				"title": "Open as Mind Map Studio"
+				"command": "yumiMindMap.openAsMindMap",
+				"title": "Open as Yumi Mind Map"
 			},
 			{
-				"command": "mindmapStudio.undo",
-				"title": "Mind Map Studio: Undo"
+				"command": "yumiMindMap.undo",
+				"title": "Yumi Mind Map: Undo"
 			},
 			{
-				"command": "mindmapStudio.redo",
-				"title": "Mind Map Studio: Redo"
+				"command": "yumiMindMap.redo",
+				"title": "Yumi Mind Map: Redo"
 			},
 			{
-				"command": "mindmapStudio.search",
-				"title": "Mind Map Studio: Search"
+				"command": "yumiMindMap.search",
+				"title": "Yumi Mind Map: Search"
 			},
 			{
-				"command": "mindmapStudio.rebalance",
-				"title": "Mind Map Studio: Rebalance"
+				"command": "yumiMindMap.rebalance",
+				"title": "Yumi Mind Map: Rebalance"
 			},
 			{
-				"command": "mindmapStudio.linkEditor",
-				"title": "Mind Map Studio: Edit Link"
+				"command": "yumiMindMap.linkEditor",
+				"title": "Yumi Mind Map: Edit Link"
 			},
 			{
-				"command": "mindmapStudio.toggleFold",
-				"title": "Mind Map Studio: Toggle Fold"
+				"command": "yumiMindMap.toggleFold",
+				"title": "Yumi Mind Map: Toggle Fold"
 			},
 			{
-				"command": "mindmapStudio.toggleStatusDone",
-				"title": "Mind Map Studio: Toggle 'Done' Status"
+				"command": "yumiMindMap.toggleStatusDone",
+				"title": "Yumi Mind Map: Toggle 'Done' Status"
 			},
 			{
-				"command": "mindmapStudio.statusQuickPick",
-				"title": "Mind Map Studio: Set Node Status..."
+				"command": "yumiMindMap.statusQuickPick",
+				"title": "Yumi Mind Map: Set Node Status..."
 			},
 			{
-				"command": "mindmapStudio.goToSection",
-				"title": "Mind Map Studio: Go to Note Section"
+				"command": "yumiMindMap.goToSection",
+				"title": "Yumi Mind Map: Go to Note Section"
 			},
 			{
-				"command": "mindmapStudio.toggleToText",
-				"title": "Mind Map Studio: Switch to Markdown Editor"
+				"command": "yumiMindMap.toggleToText",
+				"title": "Yumi Mind Map: Switch to Markdown Editor"
 			},
 			{
-				"command": "mindmapStudio.toggleToMindMap",
-				"title": "Mind Map Studio: Switch to Mind Map Studio Editor"
+				"command": "yumiMindMap.toggleToMindMap",
+				"title": "Yumi Mind Map: Switch to Map"
 			},
 			{
-				"command": "mindmapStudio.goToMindMapNode",
-				"title": "Mind Map Studio: Go to Mind Map Studio Node"
+				"command": "yumiMindMap.goToMindMapNode",
+				"title": "Yumi Mind Map: Go to Map Node"
 			}
 		],
 		"menus": {
 			"editor/context": [
 				{
-					"command": "mindmapStudio.goToMindMapNode",
+					"command": "yumiMindMap.goToMindMapNode",
 					"when": "editorLangId == markdown",
 					"group": "navigation"
 				}
@@ -105,109 +105,109 @@
 		},
 		"keybindings": [
 			{
-				"command": "mindmapStudio.undo",
+				"command": "yumiMindMap.undo",
 				"key": "ctrl+z",
 				"mac": "cmd+z",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.redo",
+				"command": "yumiMindMap.redo",
 				"key": "ctrl+shift+z",
 				"mac": "cmd+shift+z",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.redo",
+				"command": "yumiMindMap.redo",
 				"key": "ctrl+y",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.search",
+				"command": "yumiMindMap.search",
 				"key": "ctrl+f",
 				"mac": "cmd+f",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.rebalance",
+				"command": "yumiMindMap.rebalance",
 				"key": "ctrl+shift+b",
 				"mac": "cmd+shift+b",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.linkEditor",
+				"command": "yumiMindMap.linkEditor",
 				"key": "ctrl+k",
 				"mac": "cmd+k",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.toggleFold",
+				"command": "yumiMindMap.toggleFold",
 				"key": "ctrl+/",
 				"mac": "cmd+/",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.toggleStatusDone",
+				"command": "yumiMindMap.toggleStatusDone",
 				"key": "ctrl+shift+d",
 				"mac": "cmd+shift+d",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.statusQuickPick",
+				"command": "yumiMindMap.statusQuickPick",
 				"key": "ctrl+shift+i",
 				"mac": "cmd+shift+i",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.goToSection",
+				"command": "yumiMindMap.goToSection",
 				"key": "ctrl+shift+g",
 				"mac": "cmd+shift+g",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.toggleToText",
+				"command": "yumiMindMap.toggleToText",
 				"key": "ctrl+m",
 				"mac": "cmd+m",
-				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
+				"when": "activeCustomEditorId == 'yumiMindMap.editor'"
 			},
 			{
-				"command": "mindmapStudio.toggleToMindMap",
+				"command": "yumiMindMap.toggleToMindMap",
 				"key": "ctrl+alt+m",
 				"mac": "cmd+alt+m",
 				"when": "editorTextFocus && editorLangId == 'markdown'"
 			}
 		],
 		"configuration": {
-			"title": "Mind Map View",
+			"title": "Yumi Mind Map",
 			"properties": {
-				"mindmapStudio.writeDebounceMs": {
+				"yumiMindMap.writeDebounceMs": {
 					"type": "number",
 					"default": 400,
 					"minimum": 100,
 					"maximum": 5000,
 					"description": "How long to wait (ms) after your last edit in the map before writing it back to the file. Takes effect immediately for already-open maps."
 				},
-				"mindmapStudio.externalEditForwardDebounceMs": {
+				"yumiMindMap.externalEditForwardDebounceMs": {
 					"type": "number",
 					"default": 300,
 					"minimum": 0,
 					"maximum": 5000,
 					"description": "How long to wait (ms) after an external change to the file (e.g. edited in a split text editor) before refreshing an open map. Takes effect immediately for already-open maps."
 				},
-				"mindmapStudio.animationNodeThreshold": {
+				"yumiMindMap.animationNodeThreshold": {
 					"type": "number",
 					"default": 500,
 					"minimum": 50,
 					"maximum": 10000,
 					"description": "Above this many visible nodes, fold/unfold position animations turn off and changes apply instantly. Takes effect the next time a map is opened."
 				},
-				"mindmapStudio.headingDepth": {
+				"yumiMindMap.headingDepth": {
 					"type": "number",
 					"default": 0,
 					"minimum": 0,
 					"maximum": 5,
-					"description": "Nodes at or above this depth are written as markdown headings; deeper nodes become list items. Root is depth 0 (always H1); the default (1) means first-level branches are H2. Takes effect the next time a map is opened."
+					"description": "Root is H1. At the default depth 0, all descendants are written as nested lists. Reopen the map after changing this setting."
 				},
-				"mindmapStudio.layoutMode": {
+				"yumiMindMap.layoutMode": {
 					"type": "string",
 					"enum": [
 						"balanced",
@@ -222,12 +222,12 @@
 					"default": "right-only",
 					"description": "How first-level branches are arranged around the root. Takes effect the next time a map is opened."
 				},
-				"mindmapStudio.pastedImageFolder": {
+				"yumiMindMap.pastedImageFolder": {
 					"type": "string",
 					"default": "",
 					"description": "Folder, relative to the markdown file's own folder, where images pasted from the clipboard into the map are saved. Empty (the default) saves them alongside the file. Example: \"assets\". Read fresh on each paste, so it takes effect immediately."
 				},
-				"mindmapStudio.showRelations": {
+				"yumiMindMap.showRelations": {
 					"type": "boolean",
 					"default": true,
 					"description": "Show same-document relation arrows and cross-document relation badges. Takes effect the next time a map is opened."
@@ -247,7 +247,7 @@
 		"test": "vitest run",
 		"test:gestures": "node scripts/gestures.cjs",
 		"test:watch": "vitest",
-		"package": "npm run build && npx @vscode/vsce package --no-rewrite-relative-links"
+		"package": "npm run build && npx --yes @vscode/vsce@4.1.1 package --no-dependencies"
 	},
 	"devDependencies": {
 		"@types/node": "^20.11.0",
@@ -261,5 +261,21 @@
 	},
 	"dependencies": {
 		"d3-flextree": "^2.1.2"
-	}
+	},
+	"author": "Yumi0606",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/Yumi0606/yumi-mindmap.git"
+	},
+	"homepage": "https://github.com/Yumi0606/yumi-mindmap#readme",
+	"bugs": {
+		"url": "https://github.com/Yumi0606/yumi-mindmap/issues"
+	},
+	"keywords": [
+		"mindmap",
+		"markdown",
+		"mind map",
+		"思维导图",
+		"羽思导图"
+	]
 }

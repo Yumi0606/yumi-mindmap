@@ -1,0 +1,9 @@
+# Contributors and acknowledgements · 贡献者与致谢
+
+| Contributor | Contribution |
+| --- | --- |
+| [burak3000](https://github.com/burak3000) · burak.ucbinli | Original [Mind Map View](https://github.com/burak3000/vs-code-mind-map) author. Markdown editing, layout and extension foundation. |
+| [Yumi0606](https://github.com/Yumi0606) | Maintainer of Yumi Mind Map. Product direction, interaction design, testing and release decisions. |
+| [OpenAI Codex](https://openai.com/codex/) | AI development assistance with implementation, debugging, interaction refactoring, automated tests and documentation. |
+
+Thanks to the upstream contributors and to Feishu for the mind mapping experience that inspired this project. The maintainer is responsible for reviewing and publishing changes.

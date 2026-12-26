@@ -60,7 +60,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
@@ -88,12 +88,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           printf '%s\n' \
-            "Mind Map View ${VERSION}" \
+            "Yumi Mind Map · 羽思导图 ${VERSION}" \
             "" \
             "Requires VS Code ${ENGINES_VSCODE:-a recent version}." \
             "" \
             "### Install" \
-            "This release is **not on the VS Code Marketplace yet** — download \`${VSIX_NAME}\` below, then either:" \
+            "Download \`${VSIX_NAME}\` below, then either:" \
             "- In VS Code: open the Extensions view, click the \`...\` menu, choose **Install from VSIX...**, and select the downloaded file; or" \
             "- From a terminal: \`code --install-extension ${VSIX_NAME}\`" \
             > notes-header.md

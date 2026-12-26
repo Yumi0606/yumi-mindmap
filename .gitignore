@@ -5,3 +5,7 @@ fixtures/*.md
 *.vsix
 *.log
 .DS_Store
+
+*.vsix.sigzip
+.env
+.env.*

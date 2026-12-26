@@ -27,7 +27,7 @@ type ConfigChangeListener = (evt: { affectsConfiguration: (section: string, reso
 function makeFakeVscodeModule() {
 	const changeListeners: ChangeListener[] = [];
 	const configChangeListeners: ConfigChangeListener[] = [];
-	// Flat key -> value store for the fake `getConfiguration("mindmapStudio").get(key, default)` —
+	// Flat key -> value store for the fake `getConfiguration("yumiMindMap").get(key, default)` —
 	// tests mutate this directly (via `setConfigValue`) rather than needing a
 	// real settings.json; resource-scoping is not modeled (none of the M4
 	// tests need per-folder overrides), only the section/key/default shape.
@@ -420,7 +420,7 @@ describe("MindMapEditorProvider (host)", () => {
 		}
 	});
 
-	it("routes mindmapStudio.undo/redo commands to the active panel only", async () => {
+	it("routes yumiMindMap.undo/redo commands to the active panel only", async () => {
 		const provider = register();
 		const activePanel = makeFakeWebviewPanel();
 		const inactivePanel = makeFakeWebviewPanel();
@@ -442,25 +442,25 @@ describe("MindMapEditorProvider (host)", () => {
 			{} as import("vscode").CancellationToken
 		);
 
-		fakeVscode.registeredCommands.get("mindmapStudio.undo")?.();
+		fakeVscode.registeredCommands.get("yumiMindMap.undo")?.();
 		expect(activePanel.webview.postMessage).toHaveBeenCalledWith({ type: "command", name: "undo" });
 		expect(inactivePanel.webview.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "command" }));
 
-		fakeVscode.registeredCommands.get("mindmapStudio.redo")?.();
+		fakeVscode.registeredCommands.get("yumiMindMap.redo")?.();
 		expect(activePanel.webview.postMessage).toHaveBeenCalledWith({ type: "command", name: "redo" });
 	});
 
-	it("routes mindmapStudio.search/rebalance/linkEditor/toggleFold to the active panel only, same as undo/redo", async () => {
+	it("routes yumiMindMap.search/rebalance/linkEditor/toggleFold to the active panel only, same as undo/redo", async () => {
 		const provider = register();
 		const activePanel = makeFakeWebviewPanel();
 		const doc = makeFakeDocument("# Root\n");
 		await provider.resolveCustomTextEditor(doc as unknown as import("vscode").TextDocument, activePanel as unknown as import("vscode").WebviewPanel, {} as import("vscode").CancellationToken);
 
 		for (const [command, name] of [
-			["mindmapStudio.search", "search"],
-			["mindmapStudio.rebalance", "rebalance"],
-			["mindmapStudio.linkEditor", "linkEditor"],
-			["mindmapStudio.toggleFold", "toggleFold"],
+			["yumiMindMap.search", "search"],
+			["yumiMindMap.rebalance", "rebalance"],
+			["yumiMindMap.linkEditor", "linkEditor"],
+			["yumiMindMap.toggleFold", "toggleFold"],
 		] as const) {
 			fakeVscode.registeredCommands.get(command)?.();
 			expect(activePanel.webview.postMessage).toHaveBeenCalledWith({ type: "command", name });
@@ -468,15 +468,15 @@ describe("MindMapEditorProvider (host)", () => {
 	});
 
 	/** Phase B: Ctrl/Cmd+Shift+D (toggle "Done") / Ctrl/Cmd+Shift+I (status quick-pick) are routed the same conservative way as every other chord VS Code might intercept — see package.json's `contributes.keybindings` and DECISIONS.md's dated "Phase B" entry. */
-	it("routes mindmapStudio.toggleStatusDone/statusQuickPick to the active panel only, same as the other chord-routed commands", async () => {
+	it("routes yumiMindMap.toggleStatusDone/statusQuickPick to the active panel only, same as the other chord-routed commands", async () => {
 		const provider = register();
 		const activePanel = makeFakeWebviewPanel();
 		const doc = makeFakeDocument("# Root\n");
 		await provider.resolveCustomTextEditor(doc as unknown as import("vscode").TextDocument, activePanel as unknown as import("vscode").WebviewPanel, {} as import("vscode").CancellationToken);
 
 		for (const [command, name] of [
-			["mindmapStudio.toggleStatusDone", "toggleStatusDone"],
-			["mindmapStudio.statusQuickPick", "statusQuickPick"],
+			["yumiMindMap.toggleStatusDone", "toggleStatusDone"],
+			["yumiMindMap.statusQuickPick", "statusQuickPick"],
 		] as const) {
 			fakeVscode.registeredCommands.get(command)?.();
 			expect(activePanel.webview.postMessage).toHaveBeenCalledWith({ type: "command", name });
@@ -543,13 +543,13 @@ describe("MindMapEditorProvider (host)", () => {
 		expect(options.selection.start.line).toBe(document.lineCount - 1);
 	});
 
-	it("mindmapStudio.toggleToText flushes the active panel's pending write (via the flushWrite/flushAck round trip) before reopening as the default text editor", async () => {
+	it("yumiMindMap.toggleToText flushes the active panel's pending write (via the flushWrite/flushAck round trip) before reopening as the default text editor", async () => {
 		const provider = register();
 		const panel = makeFakeWebviewPanel();
 		const document = makeFakeDocument("# Root\n");
 		await provider.resolveCustomTextEditor(document as unknown as import("vscode").TextDocument, panel as unknown as import("vscode").WebviewPanel, {} as import("vscode").CancellationToken);
 
-		const toggleDone = fakeVscode.registeredCommands.get("mindmapStudio.toggleToText")!() as Promise<void>;
+		const toggleDone = fakeVscode.registeredCommands.get("yumiMindMap.toggleToText")!() as Promise<void>;
 
 		// The command must have asked the webview to flush before doing
 		// anything else — simulate the webview's own flushPendingWrite: it
@@ -563,31 +563,31 @@ describe("MindMapEditorProvider (host)", () => {
 		expect(fakeVscode.executeCommand).toHaveBeenCalledWith("vscode.openWith", document.uri, "default"); // ...openWith ran
 	});
 
-	it("mindmapStudio.toggleToText is a no-op (does not call openWith) when there is no active mind map panel", async () => {
+	it("yumiMindMap.toggleToText is a no-op (does not call openWith) when there is no active mind map panel", async () => {
 		register();
-		await fakeVscode.registeredCommands.get("mindmapStudio.toggleToText")!();
+		await fakeVscode.registeredCommands.get("yumiMindMap.toggleToText")!();
 		expect(fakeVscode.executeCommand).not.toHaveBeenCalled();
 	});
 
-	it("mindmapStudio.toggleToMindMap opens the mind map editor for the active markdown text editor", async () => {
+	it("yumiMindMap.toggleToMindMap opens the mind map editor for the active markdown text editor", async () => {
 		const { MindMapEditorProvider: Provider } = await import("../src/MindMapEditorProvider");
 		register();
 		const uri = { toString: () => "file:///notes/plain.md" };
 		fakeVscode.setActiveTextEditor({ document: { uri, languageId: "markdown" } });
 
-		await fakeVscode.registeredCommands.get("mindmapStudio.toggleToMindMap")!();
+		await fakeVscode.registeredCommands.get("yumiMindMap.toggleToMindMap")!();
 		expect(fakeVscode.executeCommand).toHaveBeenCalledWith("vscode.openWith", uri, Provider.viewType);
 	});
 
-	it("mindmapStudio.toggleToMindMap is a no-op for a non-markdown active editor", async () => {
+	it("yumiMindMap.toggleToMindMap is a no-op for a non-markdown active editor", async () => {
 		register();
 		fakeVscode.setActiveTextEditor({ document: { uri: { toString: () => "file:///x.json" }, languageId: "json" } });
 
-		await fakeVscode.registeredCommands.get("mindmapStudio.toggleToMindMap")!();
+		await fakeVscode.registeredCommands.get("yumiMindMap.toggleToMindMap")!();
 		expect(fakeVscode.executeCommand).not.toHaveBeenCalled();
 	});
 
-	it("mindmapStudio.goToMindMapNode (the inverse of 'Go to note section'): reveals an already-open mind map panel in place and posts the cursor's line, without opening a new tab", async () => {
+	it("yumiMindMap.goToMindMapNode (the inverse of 'Go to note section'): reveals an already-open mind map panel in place and posts the cursor's line, without opening a new tab", async () => {
 		const provider = register();
 		const panel = makeFakeWebviewPanel();
 		const document = makeFakeDocument("# Root\n## Branch A\n- child one\n");
@@ -599,20 +599,20 @@ describe("MindMapEditorProvider (host)", () => {
 		(panel.webview.postMessage as ReturnType<typeof vi.fn>).mockClear();
 
 		fakeVscode.setActiveTextEditor({ document: { uri: document.uri, languageId: "markdown" }, selection: { active: { line: 2 } } });
-		await fakeVscode.registeredCommands.get("mindmapStudio.goToMindMapNode")!();
+		await fakeVscode.registeredCommands.get("yumiMindMap.goToMindMapNode")!();
 
 		expect(panel.reveal).toHaveBeenCalled();
 		expect(panel.webview.postMessage).toHaveBeenCalledWith({ type: "focusAtLine", line: 2 });
 		expect(fakeVscode.executeCommand).not.toHaveBeenCalledWith("vscode.openWith", expect.anything(), expect.anything(), expect.anything());
 	});
 
-	it("mindmapStudio.goToMindMapNode opens the mind map in the active column (when none is open yet for this document), not a split, and delivers the cursor's line once the new panel signals ready", async () => {
+	it("yumiMindMap.goToMindMapNode opens the mind map in the active column (when none is open yet for this document), not a split, and delivers the cursor's line once the new panel signals ready", async () => {
 		const { MindMapEditorProvider: Provider } = await import("../src/MindMapEditorProvider");
 		const provider = register();
 		const document = makeFakeDocument("# Root\n## Branch A\n- child one\n", "file:///workspace/notes/fresh.md");
 		fakeVscode.setActiveTextEditor({ document: { uri: document.uri, languageId: "markdown" }, selection: { active: { line: 1 } } });
 
-		await fakeVscode.registeredCommands.get("mindmapStudio.goToMindMapNode")!();
+		await fakeVscode.registeredCommands.get("yumiMindMap.goToMindMapNode")!();
 		expect(fakeVscode.executeCommand).toHaveBeenCalledWith("vscode.openWith", document.uri, Provider.viewType, -1 /* ViewColumn.Active, per the fake */);
 
 		// The panel didn't exist yet when the command ran — simulate VS Code
@@ -633,11 +633,11 @@ describe("MindMapEditorProvider (host)", () => {
 		expect(calls.indexOf("setDocument")).toBeLessThan(calls.indexOf("focusAtLine")); // document arrives before the focus request that depends on it
 	});
 
-	it("mindmapStudio.goToMindMapNode is a no-op for a non-markdown active editor", async () => {
+	it("yumiMindMap.goToMindMapNode is a no-op for a non-markdown active editor", async () => {
 		register();
 		fakeVscode.setActiveTextEditor({ document: { uri: { toString: () => "file:///x.json" }, languageId: "json" } });
 
-		await fakeVscode.registeredCommands.get("mindmapStudio.goToMindMapNode")!();
+		await fakeVscode.registeredCommands.get("yumiMindMap.goToMindMapNode")!();
 		expect(fakeVscode.executeCommand).not.toHaveBeenCalled();
 	});
 
@@ -723,7 +723,7 @@ describe("MindMapEditorProvider (host)", () => {
 
 	it("writeImage: honors the pastedImageFolder setting and normalizes the embed path to forward slashes", async () => {
 		const provider = register();
-		fakeVscode.setConfigValue("mindmapStudio", "pastedImageFolder", "assets");
+		fakeVscode.setConfigValue("yumiMindMap", "pastedImageFolder", "assets");
 		const panel = makeFakeWebviewPanel();
 		const document = makeFakeDocument("# Root\n", "file:///workspace/notes/fixture.md");
 		await provider.resolveCustomTextEditor(document as unknown as import("vscode").TextDocument, panel as unknown as import("vscode").WebviewPanel, {} as import("vscode").CancellationToken);
@@ -839,8 +839,8 @@ describe("MindMapEditorProvider (host)", () => {
 
 	it("posts a setConfig message (read from workspace.getConfiguration) before the first setDocument", async () => {
 		const provider = register();
-		fakeVscode.setConfigValue("mindmapStudio", "headingDepth", 2);
-		fakeVscode.setConfigValue("mindmapStudio", "layoutMode", "left-only");
+		fakeVscode.setConfigValue("yumiMindMap", "headingDepth", 2);
+		fakeVscode.setConfigValue("yumiMindMap", "layoutMode", "left-only");
 		const panel = makeFakeWebviewPanel();
 		const document = makeFakeDocument("# Root\n");
 
@@ -869,7 +869,7 @@ describe("MindMapEditorProvider (host)", () => {
 		fakeVscode.fireConfigChange(false); // an unrelated section changed
 		expect(panel.webview.postMessage).not.toHaveBeenCalled();
 
-		fakeVscode.setConfigValue("mindmapStudio", "writeDebounceMs", 900);
+		fakeVscode.setConfigValue("yumiMindMap", "writeDebounceMs", 900);
 		fakeVscode.fireConfigChange(true);
 		expect(panel.webview.postMessage).toHaveBeenCalledWith({
 			type: "setConfig",
@@ -881,7 +881,7 @@ describe("MindMapEditorProvider (host)", () => {
 		vi.useFakeTimers();
 		try {
 			const provider = register();
-			fakeVscode.setConfigValue("mindmapStudio", "externalEditForwardDebounceMs", 50);
+			fakeVscode.setConfigValue("yumiMindMap", "externalEditForwardDebounceMs", 50);
 			const panel = makeFakeWebviewPanel();
 			const document = makeFakeDocument("# Root\n");
 			await provider.resolveCustomTextEditor(document as unknown as import("vscode").TextDocument, panel as unknown as import("vscode").WebviewPanel, {} as import("vscode").CancellationToken);

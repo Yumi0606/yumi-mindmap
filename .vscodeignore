@@ -59,3 +59,6 @@ esbuild.config.mjs
 # own generated filename pattern (MindMapEditorProvider.ts's writeImage),
 # so it also covers every future one, not just today's.
 pasted-image-*.png
+
+docs/**
+examples/**

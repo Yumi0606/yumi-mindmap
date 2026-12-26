@@ -11,7 +11,7 @@ import * as os from "os";
  * architectural anti-pattern CLAUDE.md rule 6 forbids. Debouncing here is
  * the plan's own mitigation (§11 risk table: "Large doc edits flood
  * onDidChangeTextDocument -> Debounce + version-gate"). M4: now a proper
- * setting (`mindmapStudio.externalEditForwardDebounceMs`, read per-panel via
+ * setting (`yumiMindMap.externalEditForwardDebounceMs`, read per-panel via
  * `readExternalEditForwardDebounceMs` below) instead of this hardcoded
  * constant — kept only as that setting's own default value.
  */
@@ -93,9 +93,9 @@ const DEFAULT_WEBVIEW_CONFIG: MindMapWebviewConfig = {
 
 const DEFAULT_EXTERNAL_EDIT_FORWARD_DEBOUNCE_MS = 300;
 
-/** Reads the current `mindmapStudio.*` settings for `resource` (resource-scoped so a multi-root workspace's per-folder override applies) — falls back to each setting's own default (mirroring `DEFAULT_WEBVIEW_CONFIG`) if unset, same as VS Code's own `get(key, default)` would, but explicit here since we read every key individually to type them precisely. */
+/** Reads the current `yumiMindMap.*` settings for `resource` (resource-scoped so a multi-root workspace's per-folder override applies) — falls back to each setting's own default (mirroring `DEFAULT_WEBVIEW_CONFIG`) if unset, same as VS Code's own `get(key, default)` would, but explicit here since we read every key individually to type them precisely. */
 function readWebviewConfig(resource: vscode.Uri): MindMapWebviewConfig {
-	const cfg = vscode.workspace.getConfiguration("mindmapStudio", resource);
+	const cfg = vscode.workspace.getConfiguration("yumiMindMap", resource);
 	return {
 		writeDebounceMs: cfg.get<number>("writeDebounceMs", DEFAULT_WEBVIEW_CONFIG.writeDebounceMs),
 		animationNodeThreshold: cfg.get<number>("animationNodeThreshold", DEFAULT_WEBVIEW_CONFIG.animationNodeThreshold),
@@ -106,12 +106,12 @@ function readWebviewConfig(resource: vscode.Uri): MindMapWebviewConfig {
 }
 
 function readExternalEditForwardDebounceMs(resource: vscode.Uri): number {
-	return vscode.workspace.getConfiguration("mindmapStudio", resource).get<number>("externalEditForwardDebounceMs", DEFAULT_EXTERNAL_EDIT_FORWARD_DEBOUNCE_MS);
+	return vscode.workspace.getConfiguration("yumiMindMap", resource).get<number>("externalEditForwardDebounceMs", DEFAULT_EXTERNAL_EDIT_FORWARD_DEBOUNCE_MS);
 }
 
 /** Where clipboard-pasted images are written, relative to the document's own folder (`""` = alongside the file). Read fresh on each paste (not baked into the session), so a settings change applies to the very next paste — see DECISIONS.md's M4 image-paste entry. */
 function readPastedImageFolder(resource: vscode.Uri): string {
-	return vscode.workspace.getConfiguration("mindmapStudio", resource).get<string>("pastedImageFolder", "").trim();
+	return vscode.workspace.getConfiguration("yumiMindMap", resource).get<string>("pastedImageFolder", "").trim();
 }
 
 /** True if `uri` already exists — used to collision-suffix a pasted-image filename. `fs.stat` throws (FileNotFound) rather than returning null when the file is absent, so absence is the catch path. */
@@ -124,7 +124,7 @@ async function fileExists(uri: vscode.Uri): Promise<boolean> {
 	}
 }
 
-/** Every currently-resolved webview panel, one entry per document — used to (a) route the `mindmapStudio.undo`/`redo`/`search`/`rebalance`/`linkEditor`/`toggleFold` commands to whichever the user is actually looking at (`contributes.keybindings`'s `when` clause only guarantees *a* mind map editor is active, not which document), and (b) let the Ctrl/Cmd+M "toggle to markdown" command find that document's URI and flush its pending write before swapping editor kind. */
+/** Every currently-resolved webview panel, one entry per document — used to (a) route the `yumiMindMap.undo`/`redo`/`search`/`rebalance`/`linkEditor`/`toggleFold` commands to whichever the user is actually looking at (`contributes.keybindings`'s `when` clause only guarantees *a* mind map editor is active, not which document), and (b) let the Ctrl/Cmd+M "toggle to markdown" command find that document's URI and flush its pending write before swapping editor kind. */
 interface PanelEntry {
 	panel: vscode.WebviewPanel;
 	document: vscode.TextDocument;
@@ -146,12 +146,12 @@ interface PanelEntry {
  * interaction loop (CLAUDE.md rule 7) — this class never touches the model.
  */
 export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
-	public static readonly viewType = "mindmapStudio.editor";
+	public static readonly viewType = "yumiMindMap.editor";
 
 	private static readonly panels = new Set<PanelEntry>();
 
 	/**
-	 * The inverse of "Go to note section": `mindmapStudio.goToMindMapNode`
+	 * The inverse of "Go to note section": `yumiMindMap.goToMindMapNode`
 	 * (a plain-text-editor context-menu item, `contributes.menus`) needs to
 	 * tell a mind map webview to focus the node nearest the cursor's line —
 	 * but if no mind map view is open for that document yet, one has to be
@@ -192,20 +192,20 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 		const registerRoutedCommand = (id: string, name: RoutedCommandName) =>
 			vscode.commands.registerCommand(id, () => MindMapEditorProvider.postCommandToActivePanel(name));
 
-		const undoCommand = registerRoutedCommand("mindmapStudio.undo", "undo");
-		const redoCommand = registerRoutedCommand("mindmapStudio.redo", "redo");
-		const searchCommand = registerRoutedCommand("mindmapStudio.search", "search");
-		const rebalanceCommand = registerRoutedCommand("mindmapStudio.rebalance", "rebalance");
-		const linkEditorCommand = registerRoutedCommand("mindmapStudio.linkEditor", "linkEditor");
-		const toggleFoldCommand = registerRoutedCommand("mindmapStudio.toggleFold", "toggleFold");
+		const undoCommand = registerRoutedCommand("yumiMindMap.undo", "undo");
+		const redoCommand = registerRoutedCommand("yumiMindMap.redo", "redo");
+		const searchCommand = registerRoutedCommand("yumiMindMap.search", "search");
+		const rebalanceCommand = registerRoutedCommand("yumiMindMap.rebalance", "rebalance");
+		const linkEditorCommand = registerRoutedCommand("yumiMindMap.linkEditor", "linkEditor");
+		const toggleFoldCommand = registerRoutedCommand("yumiMindMap.toggleFold", "toggleFold");
 		// Phase B (status badges): Ctrl/Cmd+Shift+D/I risk the same
 		// VS Code-default-keybinding collision Ctrl/Cmd+Shift+B (rebalance)
 		// already had (Shift+D is VS Code's own "Show Run and Debug" view;
 		// Shift+I has historically been "Toggle Developer Tools" in some
 		// versions) — routed the same conservative way as every other
 		// intercepted chord above rather than assuming either is free.
-		const toggleStatusDoneCommand = registerRoutedCommand("mindmapStudio.toggleStatusDone", "toggleStatusDone");
-		const statusQuickPickCommand = registerRoutedCommand("mindmapStudio.statusQuickPick", "statusQuickPick");
+		const toggleStatusDoneCommand = registerRoutedCommand("yumiMindMap.toggleStatusDone", "toggleStatusDone");
+		const statusQuickPickCommand = registerRoutedCommand("yumiMindMap.statusQuickPick", "statusQuickPick");
 		// Phase C: Ctrl/Cmd+Shift+G ("Go to note section" keyboard equivalent
 		// of the existing context-menu action, reference `7578f31`). Ctrl+Shift+G
 		// is VS Code's own default binding for "Show Source Control" — the same
@@ -214,7 +214,7 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 		// conservative way rather than assumed free; the scoped `when` clause
 		// (package.json) wins over the global default while a mind map editor
 		// is active, same precedent as those three.
-		const goToNoteSectionCommand = registerRoutedCommand("mindmapStudio.goToSection", "goToNoteSection");
+		const goToNoteSectionCommand = registerRoutedCommand("yumiMindMap.goToSection", "goToNoteSection");
 
 		// Ctrl/Cmd+M toggle (R20): two commands, two keybindings with
 		// complementary `when` clauses (package.json) — one fires while a
@@ -223,13 +223,13 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 		// markdown flushes the webview's pending debounced write first (via
 		// the same flush()/flushAck round trip "Go to section" uses) so the
 		// text editor never opens showing stale content.
-		const toggleToTextCommand = vscode.commands.registerCommand("mindmapStudio.toggleToText", async () => {
+		const toggleToTextCommand = vscode.commands.registerCommand("yumiMindMap.toggleToText", async () => {
 			const entry = MindMapEditorProvider.activePanelEntry();
 			if (!entry) return;
 			await MindMapEditorProvider.flush(entry);
 			await vscode.commands.executeCommand("vscode.openWith", entry.document.uri, "default");
 		});
-		const toggleToMindMapCommand = vscode.commands.registerCommand("mindmapStudio.toggleToMindMap", async () => {
+		const toggleToMindMapCommand = vscode.commands.registerCommand("yumiMindMap.toggleToMindMap", async () => {
 			const editor = vscode.window.activeTextEditor;
 			if (!editor || editor.document.languageId !== "markdown") return;
 			await vscode.commands.executeCommand("vscode.openWith", editor.document.uri, MindMapEditorProvider.viewType);
@@ -256,7 +256,7 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 		 * receiving it, which resolves it against its own live model (see
 		 * `webview/main.ts`'s `focusNodeAtLine`).
 		 */
-		const goToMindMapNodeCommand = vscode.commands.registerCommand("mindmapStudio.goToMindMapNode", async () => {
+		const goToMindMapNodeCommand = vscode.commands.registerCommand("yumiMindMap.goToMindMapNode", async () => {
 			const editor = vscode.window.activeTextEditor;
 			if (!editor || editor.document.languageId !== "markdown") return;
 			const line = editor.selection.active.line;
@@ -397,7 +397,7 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 		postConfig();
 
 		const configSubscription = vscode.workspace.onDidChangeConfiguration((e) => {
-			if (!e.affectsConfiguration("mindmapStudio", document.uri)) return;
+			if (!e.affectsConfiguration("yumiMindMap", document.uri)) return;
 			externalEditForwardDebounceMs = readExternalEditForwardDebounceMs(document.uri);
 			postConfig();
 		});
@@ -458,7 +458,7 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 				// reload after being hidden/revealed) — posting before that risks
 				// the message arriving into a page with no listener yet.
 				if (msg?.type === "studioText") {
-					void vscode.commands.executeCommand("mindmapStudio.toggleToText");
+					void vscode.commands.executeCommand("yumiMindMap.toggleToText");
 					return;
 				}
 				if (msg?.type === "ready") {
@@ -764,7 +764,7 @@ export class MindMapEditorProvider implements vscode.CustomTextEditorProvider {
 	 * workspace and returns the markdown embed to insert.
 	 *
 	 * **Save location (user decision, see DECISIONS.md):** the
-	 * `mindmapStudio.pastedImageFolder` setting, a path relative to the
+	 * `yumiMindMap.pastedImageFolder` setting, a path relative to the
 	 * document's own folder — default `""` = alongside the file. Read fresh
 	 * here (not baked into the session) so a change applies to the next
 	 * paste. Filenames are `pasted-image-<timestamp>.<ext>`, hyphenated (no
