@@ -1,3 +1,5 @@
+<img src="media/icon.png" width="80" height="80" alt="Yumi Mind Map">
+
 # 羽思导图 · Yumi Mind Map
 
 > 一款轻量、可编辑的 Markdown 思维导图插件，设计灵感来自飞书思维导图。
@@ -6,11 +8,13 @@
 
 在 VS Code 或 TRAE 中直接编辑 Markdown 思维导图。你可以在画布上改文字、移动整条分支、调整节点宽度，切回文本查看同一份文件，也可以用 Git 审查每次改动。
 
-![使用双侧布局展示城市读书会的选书、活动筹备、现场交流和读后记录](docs/preview.png)
+![双向编辑、拖动分支、实时调宽与原位折叠演示](docs/demo.gif)
+
+左侧演示面板显示 Markdown 变化，右侧为实际插件画布。[查看静态截图](docs/preview.png)
 
 ## 安装和打开
 
-1. 在 [Releases](https://github.com/Yumi0606/yumi-mindmap/releases) 下载已发布的 VSIX。如果还没有正式版，可以登录 GitHub，在 [Actions](https://github.com/Yumi0606/yumi-mindmap/actions/workflows/ci.yml) 打开一次成功的 main 构建，下载并解压 **yumi-mindmap-vsix**，或按[贡献指南](CONTRIBUTING.md)在本地构建。
+1. 在 [Releases](https://github.com/Yumi0606/yumi-mindmap/releases/latest) 下载最新 VSIX。若要试用开发版，可以登录 GitHub，在 [Actions](https://github.com/Yumi0606/yumi-mindmap/actions/workflows/ci.yml) 打开一次成功的 main 构建，下载并解压 **yumi-mindmap-vsix**，或按[贡献指南](CONTRIBUTING.md)在本地构建。
 2. 打开编辑器扩展面板，点击右上角 **… → 从 VSIX 安装**。插件面向 VS Code 1.85 及以上版本，其他编辑器需要支持自定义编辑器和 VSIX 安装。
 3. 打开[读书会示例](examples/reading-club.md)，按 Ctrl+Shift+P，执行 **Open as Yumi Mind Map**。也可以右键标签页，选择 **重新打开编辑器的方式 → Yumi Mind Map · 羽思导图**。
 

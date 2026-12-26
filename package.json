@@ -1,5 +1,6 @@
 {
 	"name": "yumi-mindmap",
+	"icon": "media/icon.png",
 	"displayName": "Yumi Mind Map · 羽思导图",
 	"description": "A lightweight, editable Markdown mind map inspired by Feishu’s mind mapping experience. 羽思导图支持双向编辑、结构化拖放和中文换行。",
 	"version": "0.2.1",

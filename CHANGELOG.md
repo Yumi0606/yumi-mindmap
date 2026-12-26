@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a blue and white extension icon and a bilingual README walkthrough GIF.
+
 ## 0.2.1 · Yumi Mind Map / 羽思导图
 
 - Keep the fold button under the pointer when collapsing or expanding a branch.

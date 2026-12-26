@@ -7,3 +7,5 @@
 | [OpenAI Codex](https://openai.com/codex/) | AI development assistance with implementation, debugging, interaction refactoring, automated tests and documentation. |
 
 Thanks to the upstream contributors and to Feishu for the mind mapping experience that inspired this project. The maintainer is responsible for reviewing and publishing changes.
+
+The blue and white icon is a new SVG drawing inspired by the six-branch icon of [Mind Map View](https://marketplace.visualstudio.com/items?itemName=burak3k.mindmap-view) by burak3000. See [the vector source](media/icon.svg).

@@ -1,3 +1,5 @@
+<img src="media/icon.png" width="80" height="80" alt="Yumi Mind Map">
+
 # Yumi Mind Map · 羽思导图
 
 > A lightweight, editable Markdown mind map inspired by Feishu's mind mapping experience.
@@ -8,11 +10,13 @@
 
 Edit a Markdown outline on a canvas in VS Code or TRAE. Rename topics, move whole branches and resize labels. The map and text editor share one `.md` document, so changes are easy to review in Git.
 
-![A reading club plan in the balanced layout, with four branches for choosing books, preparation, discussion and notes](docs/preview.png)
+![Edit Markdown, move a branch, resize a topic and toggle folding](docs/demo.gif)
+
+The left panel illustrates Markdown changes. The right panel runs the extension webview. [Static preview](docs/preview.png)
 
 ## Try it
 
-1. Download a `.vsix` from [Releases](https://github.com/Yumi0606/yumi-mindmap/releases) when available. For a development build, open a successful **main** run in [Actions](https://github.com/Yumi0606/yumi-mindmap/actions/workflows/ci.yml), download **yumi-mindmap-vsix** and unzip it. You can also [build locally](CONTRIBUTING.md).
+1. Download the latest `.vsix` from [Releases](https://github.com/Yumi0606/yumi-mindmap/releases/latest). For a development build, open a successful **main** run in [Actions](https://github.com/Yumi0606/yumi-mindmap/actions/workflows/ci.yml), download **yumi-mindmap-vsix** and unzip it. You can also [build locally](CONTRIBUTING.md).
 2. In the Extensions view, choose **… → Install from VSIX…**. The extension targets VS Code 1.85+ and compatible editors that support custom editors.
 3. Open [the example](examples/reading-club.md) or a Markdown file. Run **Open as Yumi Mind Map** from the command palette, or use **Reopen Editor With… → Yumi Mind Map · 羽思导图**.
 
