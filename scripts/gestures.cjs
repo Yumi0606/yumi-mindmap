@@ -104,6 +104,41 @@ async function check(browser, layoutMode) {
 	await drag(await rect("另一组"),destination.x+destination.width*(down ? 0.1 : 0.5),destination.y+destination.height*(down ? 0.5 : 0.1));
 	await release();
 	assert.match((await flush()).at(-1),/- 另一组\n- 短句/);
+	// Click slightly off-center and reuse the same screen pixel throughout.
+	const branches = Array.from({length: 6}, (_, i) =>
+		"- 组" + i + "\n" + ["甲","乙","丙","丁"].map(t => "  - " + t + "\n").join(""));
+	await page.evaluate(text => window.dispatchEvent(new MessageEvent("message", {
+		data: { type: "setDocument", version: 2, title: "示例", text },
+	})), "# 根\n" + branches.join(""));
+	await button("定位中心主题");
+	const badge = node("组0").locator(".mm-fold-badge");
+	const point = () => badge.evaluate(el => {
+		const m = el.getScreenCTM();
+		return [m.e,m.f];
+	});
+	for (const zoom of [false,true]) {
+		if (zoom) {
+			await mouse.move(750,425);
+			await page.keyboard.down("Control");
+			await mouse.wheel(0,100);
+			await page.keyboard.up("Control");
+			await settle();
+		}
+		const [bx,by] = await point();
+		const checkAnchor = async () => {
+			const [px,py] = await point();
+			assert(Math.hypot(bx-px,by-py)<0.5, layoutMode+" badge moved "+[bx,by]+" -> "+[px,py]);
+		};
+		for (let i=0; i<4; i++) {
+			await mouse.click(bx+2,by-1);
+			await frame();
+			await checkAnchor();
+			assert.equal(await badge.evaluate(el => el.classList.contains("mm-fold-badge-folded")), i%2===0);
+		}
+		await settle();
+		await checkAnchor();
+	}
+
 	assert.deepEqual(errors,[]);
 	console.log(layoutMode,"passed");
 	await page.close();

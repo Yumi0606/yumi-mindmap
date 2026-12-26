@@ -122,6 +122,10 @@ const BADGE_HIT_RADIUS = 13;
 const BADGE_OUTWARD_GAP = 0;
 const BADGE_OUTWARD_OFFSET = RESIZE_HANDLE_HALF_WIDTH + BADGE_OUTWARD_GAP + BADGE_HIT_RADIUS;
 
+function badgeOffsetX(layout: NodeLayout): number {
+	return layout.side === "L" ? -BADGE_OUTWARD_OFFSET : layout.w + BADGE_OUTWARD_OFFSET;
+}
+
 function el<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
 	return document.createElementNS(SVG_NS, tag);
 }
@@ -233,6 +237,7 @@ export class SvgRenderer {
 
 	private onNodeClick: ((nodeId: string, evt: MouseEvent) => void) | null = null;
 	private onNodeDblClick: ((nodeId: string) => void) | null = null;
+	private foldAnchor?: { id: string; x: number; y: number };
 	private onBadgeClick: ((nodeId: string) => void) | null = null;
 	/** R2: fired when a node's cross-document relation badge is clicked. */
 	private onCrossDocBadgeClick: ((nodeId: string) => void) | null = null;
@@ -431,11 +436,16 @@ export class SvgRenderer {
 	update(model: MindMapModel, activeRelations: { sourceId: string; targetId: string }[] = []): void {
 		this.lastModel = model;
 		const foldVisible = collectVisibleNodes(model.root);
-		// CSS transition on .mm-node transform, gated by this class — cheap
-		// (GPU-composited) at typical sizes, skipped above the threshold so a
-		// fold/unfold on a huge map never has to animate hundreds of nodes at
-		// once (edges are not tweened either way; they redraw instantly).
-		this.svg.classList.toggle("mm-animated", foldVisible.length <= this.animationNodeThreshold);
+		// Apply the camera correction before culling, in the same paint as the
+		// new node transforms. An independent node transition would cause drift.
+		const anchor = this.foldAnchor;
+		const box = anchor && model.byId.get(anchor.id)?.layout;
+		if (anchor && box) {
+			this.view.tx = anchor.x - (box.x + badgeOffsetX(box)) * this.view.scale;
+			this.view.ty = anchor.y - (box.y + box.h / 2) * this.view.scale;
+			this.applyTransform();
+		}
+		this.svg.classList.toggle("mm-animated", !anchor && foldVisible.length <= this.animationNodeThreshold);
 
 		this.cullingActive = foldVisible.length > CULL_THRESHOLD;
 		const inViewport = this.cullingActive ? this.cullToViewport(foldVisible) : foldVisible;
@@ -805,7 +815,6 @@ export class SvgRenderer {
 			dom.badge = { g, circle, text };
 		}
 
-		const side = node.layout!.side;
 		// Side-by-side with the resize handle, not stacked on it: the handle
 		// stays put at the box's outer edge (local x=0 for "L", x=layout.w
 		// for "R"); the badge sits BADGE_OUTWARD_OFFSET further out, away
@@ -814,7 +823,7 @@ export class SvgRenderer {
 		// x (further right) for "R" — so it reads as "further along the
 		// branch," not as a second control fighting the resize handle for
 		// the same spot.
-		const badgeX = side === "L" ? -BADGE_OUTWARD_OFFSET : layout.w + BADGE_OUTWARD_OFFSET;
+		const badgeX = badgeOffsetX(node.layout!);
 		dom.badge.g.setAttribute("transform", `translate(${badgeX}, ${layout.h / 2})`);
 		dom.badge.g.classList.toggle("mm-fold-badge-folded", node.folded);
 		dom.badge.text.textContent = node.folded ? String(node.subtreeCount) : "–";
@@ -1166,7 +1175,7 @@ export class SvgRenderer {
 
 		this.view.tx += dx;
 		this.view.ty += dy;
-		this.viewportG.setAttribute("transform", `translate(${this.view.tx}, ${this.view.ty}) scale(${this.view.scale})`);
+		this.applyTransform();
 		this.recull();
 		return true;
 	}
@@ -1213,11 +1222,15 @@ export class SvgRenderer {
 		while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
 	}
 
+	private applyTransform(): void {
+		this.viewportG.setAttribute("transform", `translate(${this.view.tx}, ${this.view.ty}) scale(${this.view.scale})`);
+	}
+
 	private scheduleApplyViewport = (): void => {
 		if (this.rafHandle !== null) return;
 		this.rafHandle = requestAnimationFrame(() => {
 			this.rafHandle = null;
-			this.viewportG.setAttribute("transform", `translate(${this.view.tx}, ${this.view.ty}) scale(${this.view.scale})`);
+			this.applyTransform();
 			// Culling only re-runs here (rAF-batched, same as the transform
 			// write) when it was already active — panning a small map never
 			// pays this cost.
@@ -1323,7 +1336,7 @@ export class SvgRenderer {
 			}
 			this.view.tx += vx;
 			this.view.ty += vy;
-			this.viewportG.setAttribute("transform","translate("+this.view.tx+","+this.view.ty+") scale("+g.scale+")");
+			this.applyTransform();
 			this.recull();
 			this.movePreview(g);
 		});
@@ -1532,10 +1545,21 @@ export class SvgRenderer {
 			this.lastClickNodeId = null;
 			return;
 		}
-		const badge = target.closest(".mm-fold-badge");
+		const badge = target.closest<SVGGElement>(".mm-fold-badge");
 		if (badge) {
 			const nodeG = badge.closest(".mm-node") as SVGGElement | null;
-			if (nodeG?.dataset.nodeId) this.onBadgeClick?.(nodeG.dataset.nodeId);
+			const id = nodeG?.dataset.nodeId;
+			if (!id) return;
+			// The rendered center includes any in-flight transition. Preserving it also
+			// preserves the exact click offset, including hits on the invisible margin.
+			const center = badge.getCTM?.();
+			if (center) this.foldAnchor = { id, x: center.e, y: center.f };
+			try {
+				this.onBadgeClick?.(id);
+			} finally {
+				// The controller updates synchronously. Never carry over a no-op click.
+				this.foldAnchor = undefined;
+			}
 			return;
 		}
 		const crossDocBadge = target.closest(".mm-cross-doc-badge");

@@ -2,7 +2,7 @@
 	"name": "mindmap-studio",
 	"displayName": "Mind Map Studio · 知识树",
 	"description": "在 Markdown 中编辑思维导图，支持中文换行、四种结构和两种分支线。",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"publisher": "local-studio",
 	"private": true,
 	"license": "MIT",
