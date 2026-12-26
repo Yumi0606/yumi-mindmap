@@ -1,6 +1,6 @@
 import { DropPosition, MindMapModel, MindNode, NodeLayout } from "../model/types";
 import { collectVisibleNodes } from "../model/visibility";
-import { resolveNodeColorKey, strokeWidthForDepth } from "./colors";
+import { resolveNodeColorKey } from "./colors";
 import { getBadgeDef } from "../model/statusBadges";
 import { LinkKind, getImageEmbed, parseTextSegments } from "../model/links";
 import { wrapText, WordToken } from "../model/textWrap";
@@ -71,7 +71,7 @@ interface LayoutSnapshot {
 	h: number;
 }
 
-const MIN_SCALE = 0.1;
+const MIN_SCALE = 0.005;
 const MAX_SCALE = 3;
 
 /**
@@ -118,93 +118,17 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[
 	return document.createElementNS(SVG_NS, tag);
 }
 
-/**
- * Sample count for the tapered-ribbon outline (R10, high-fidelity variant —
- * chosen over per-edge-constant width per the user's explicit decision,
- * see DECISIONS.md). 16 segments is the usual amount for a smooth-looking
- * variable-width stroke approximation; cost is O(1) per edge (a fixed
- * number of point/tangent evaluations), so total cost stays O(n) in the
- * number of edges, same as the constant-width version it replaces.
- */
-const TAPER_SAMPLES = 16;
-
-interface Point {
-	x: number;
-	y: number;
-}
-
-function cubicPoint(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
-	const mt = 1 - t;
-	const a = mt * mt * mt;
-	const b = 3 * mt * mt * t;
-	const c = 3 * mt * t * t;
-	const d = t * t * t;
-	return { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y };
-}
-
-function cubicTangent(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
-	const mt = 1 - t;
-	return {
-		x: 3 * mt * mt * (p1.x - p0.x) + 6 * mt * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x),
-		y: 3 * mt * mt * (p1.y - p0.y) + 6 * mt * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y),
-	};
-}
-
-/**
- * Organic S-curve Bezier (R8) rendered as a *filled, continuously tapered
- * ribbon* rather than a constant-width stroke: width interpolates from the
- * parent depth's branch width down to the child depth's (R10), so a single
- * connector itself narrows along its length instead of only narrowing
- * level-to-level. Built by offsetting sampled points on the centerline
- * curve along its normal by a linearly-interpolated half-width, then
- * closing the two offset rows into one filled polygon (the standard
- * variable-width-stroke-as-polygon technique — true varying stroke width
- * isn't expressible as a single SVG `<path>` stroke). Anchors are
- * side-aware (R11): a right-side branch runs from the parent's right edge
- * to the child's *near* edge (the side facing the parent) — deliberately
- * short, not stretched across the child's own (possibly wide, wrapped)
- * box: an earlier attempt anchored this at the child's *far* edge instead
- * so the branch would visually run under the child's text, but for a wide
- * box that turned a short hop into a long diagonal sweep that crossed
- * straight through *other* nodes' text nearby (see DECISIONS.md). Text
- * sits next to this short tip instead (see `upsertNode`'s side-aware text
- * anchor), not on top of a long line. A left-side (mirrored) branch runs
- * the other way round.
- */
-function edgePath(parentLayout: LayoutSnapshot, childLayout: LayoutSnapshot, side: "L" | "R", parentDepth: number, childDepth: number): string {
-	const x1 = side === "R" ? parentLayout.x + parentLayout.w : parentLayout.x;
-	const y1 = parentLayout.y + parentLayout.h / 2;
-	const x2 = side === "R" ? childLayout.x : childLayout.x + childLayout.w;
-	const y2 = childLayout.y + childLayout.h / 2;
-	const midX = x1 + (x2 - x1) / 2;
-
-	const p0: Point = { x: x1, y: y1 };
-	const p1: Point = { x: midX, y: y1 };
-	const p2: Point = { x: midX, y: y2 };
-	const p3: Point = { x: x2, y: y2 };
-
-	const halfWidthStart = strokeWidthForDepth(parentDepth) / 2;
-	const halfWidthEnd = strokeWidthForDepth(childDepth) / 2;
-
-	const top: Point[] = [];
-	const bottom: Point[] = [];
-	for (let i = 0; i <= TAPER_SAMPLES; i++) {
-		const t = i / TAPER_SAMPLES;
-		const pt = cubicPoint(p0, p1, p2, p3, t);
-		const tangent = cubicTangent(p0, p1, p2, p3, t);
-		const len = Math.hypot(tangent.x, tangent.y) || 1;
-		const nx = -tangent.y / len;
-		const ny = tangent.x / len;
-		const halfWidth = halfWidthStart + (halfWidthEnd - halfWidthStart) * t;
-		top.push({ x: pt.x + nx * halfWidth, y: pt.y + ny * halfWidth });
-		bottom.push({ x: pt.x - nx * halfWidth, y: pt.y - ny * halfWidth });
-	}
-
-	let d = `M ${top[0].x},${top[0].y}`;
-	for (let i = 1; i < top.length; i++) d += ` L ${top[i].x},${top[i].y}`;
-	for (let i = bottom.length - 1; i >= 0; i--) d += ` L ${bottom[i].x},${bottom[i].y}`;
-	d += " Z";
-	return d;
+function studioPath(a: LayoutSnapshot, b: LayoutSnapshot, left: boolean, down: boolean, curve: boolean): string {
+	const x = down ? a.y+a.h : left ? a.x : a.x+a.w;
+	const y = down ? a.x+a.w/2 : a.y+a.h/2;
+	const u = down ? b.y : left ? b.x+b.w : b.x;
+	const v = down ? b.x+b.w/2 : b.y+b.h/2;
+	const pt = (i:number,j:number) => down ? j+" "+i : i+" "+j;
+	const m = (x+u)/2;
+	const start = "M"+pt(x,y);
+	if (curve) return start+" C"+pt(m,y)+" "+pt(m,v)+" "+pt(u,v);
+	const r = Math.min(12,Math.abs(u-x)/2,Math.abs(v-y));
+	return start+" L"+pt(m,y)+" L"+pt(m,v-Math.sign(v-y)*r)+" Q"+pt(m,v)+" "+pt(m+Math.sign(u-x)*r,v)+" L"+pt(u,v);
 }
 
 /**
@@ -290,6 +214,8 @@ export class SvgRenderer {
 	/** Snapshot of the fold-visible node id set as of the last `update()` — O(1) membership test so `updateRelations` can skip a relation whose endpoint is currently folded away (R1a item 3) without re-walking the fold tree on every recull. */
 	private lastFoldVisibleIds: Set<string> = new Set();
 
+	down = false;
+	curve = false;
 	private readonly view: Viewport;
 	private rafHandle: number | null = null;
 	private dragging = false;
@@ -627,7 +553,19 @@ export class SvgRenderer {
 
 	private cullToViewport(nodes: MindNode[]): MindNode[] {
 		const bounds = this.getViewportBoundsUserSpace();
-		return nodes.filter((n) => n.layout && this.intersectsBounds(n.layout, bounds));
+		// A trunk can cross the viewport even if both endpoints are outside.
+		return nodes.filter(n => {
+			const b=n.layout;
+			if (!b) return false;
+			if (this.intersectsBounds(b,bounds)) return true;
+			const a=n.parent?.layout;
+			if (!a) return false;
+			const x = this.down ? a.x+a.w/2 : b.side==="R" ? a.x+a.w : a.x;
+			const y = this.down ? a.y+a.h : a.y+a.h/2;
+			const u = this.down ? b.x+b.w/2 : b.side==="R" ? b.x : b.x+b.w;
+			const v = this.down ? b.y : b.y+b.h/2;
+			return this.intersectsBounds({x:Math.min(x,u),y:Math.min(y,v),w:Math.abs(u-x),h:Math.abs(v-y)},bounds);
+		});
 	}
 
 	private getViewportBoundsUserSpace(): { minX: number; maxX: number; minY: number; maxY: number } {
@@ -656,7 +594,7 @@ export class SvgRenderer {
 			g.dataset.nodeId = node.id;
 
 			const rect = el("rect");
-			rect.setAttribute("rx", "4");
+			rect.setAttribute("rx", isRoot ? "10" : "6");
 			rect.classList.add("mm-node-rect");
 			g.appendChild(rect);
 
@@ -780,6 +718,10 @@ export class SvgRenderer {
 
 	private appendWordTspans(parent: SVGTextElement | SVGTSpanElement, line: WordToken[]): void {
 		for (const tok of line) {
+			if (!tok.link && !tok.spaceBefore && parent.lastChild && !(parent.lastChild as Element).classList.contains("mm-node-link")) {
+				parent.lastChild.textContent += tok.text;
+				continue;
+			}
 			const wordSpan = el("tspan");
 			wordSpan.textContent = (tok.spaceBefore ? " " : "") + tok.text;
 			if (tok.link) {
@@ -1059,7 +1001,7 @@ export class SvgRenderer {
 		// (tapering from the parent's depth-width to the child's), not a
 		// separate `stroke-width` attribute, so it's covered by the same `d`
 		// diff — no separate one-time write needed.
-		const d = edgePath(parent.layout!, node.layout!, node.layout!.side, parent.depth, node.depth);
+		const d = studioPath(parent.layout!, node.layout!, node.layout!.side === "L", this.down, this.curve);
 		if (isNew || this.lastEdgeD.get(node.id) !== d) {
 			edge.setAttribute("d", d);
 			this.lastEdgeD.set(node.id, d);

@@ -10,7 +10,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	context.subscriptions.push(MindMapEditorProvider.register(context));
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand("mindmapView.openAsMindMap", async (uri?: vscode.Uri) => {
+		vscode.commands.registerCommand("mindmapStudio.openAsMindMap", async (uri?: vscode.Uri) => {
 			const target = uri ?? vscode.window.activeTextEditor?.document.uri;
 			if (!target) {
 				vscode.window.showWarningMessage("Open as Mind Map: no markdown file is active.");

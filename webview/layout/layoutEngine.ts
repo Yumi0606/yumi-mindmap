@@ -3,7 +3,7 @@ import { MindNode } from "../model/types";
 import { wrapText, lineLength } from "../model/textWrap";
 import { getImageEmbed } from "../model/links";
 
-export type LayoutMode = "balanced" | "right-only" | "left-only";
+export type LayoutMode = "down" | "balanced" | "right-only" | "left-only";
 
 export interface LayoutConfig {
 	nodeHeight: number; // px, single-line row height — baseline, tuned for `baselineFontSize`
@@ -324,10 +324,24 @@ export function computeLayout(root: MindNode, cfg: LayoutConfig = DEFAULT_LAYOUT
 	const rootDepthExtent = rootBox.w + cfg.levelGap;
 	const autoChildren = root.children.filter((c) => !c.manualPos);
 
+	if (cfg.mode === "down") {
+		const tree = flextree<MindNode>({
+			children: n => n.folded ? [] : n.children,
+			nodeSize: n => {
+				const box = nodeBoxFor(n.data, cfg);
+				return [box.w + 22, box.h + cfg.levelGap];
+			},
+		});
+		tree(tree.hierarchy(root)).each(n => {
+			const {w,h} = nodeBoxFor(n.data, cfg);
+			n.data.layout = {x:n.x - w/2 + rootBox.w/2, y:n.y, w, h, side:"R"};
+		});
+		return;
+	}
 	if (cfg.mode === "right-only") {
-		layoutSide(autoChildren, cfg, "R", 0, 0, rootDepthExtent);
+		layoutSide(autoChildren, cfg, "R", 0, rootBox.h/2, rootDepthExtent);
 	} else if (cfg.mode === "left-only") {
-		layoutSide(autoChildren, cfg, "L", 0, 0, rootDepthExtent);
+		layoutSide(autoChildren, cfg, "L", rootBox.w, rootBox.h/2, rootDepthExtent);
 	} else {
 		const { left, right } = partitionChildren(autoChildren);
 		layoutSide(left, cfg, "L", 0, 0, rootDepthExtent);

@@ -50,6 +50,9 @@ esbuild.config.mjs
 .DS_Store
 **/.DS_Store
 *.map
+*.log
+*.png
+!media/*.png
 
 # Stray untracked scratch images left in the repo root from manual F5
 # testing (clipboard-image-paste verification) — matches this extension's

@@ -8,13 +8,22 @@ export interface WordToken {
 }
 
 /** Flattens link-aware segments into individual words, each still carrying its source link (if any) so wrapping can break between words without losing link click targets. */
+function units(text: string): number {
+	let n = 0;
+	for (const ch of text) n += /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60]|\p{Extended_Pictographic}/u.test(ch) ? 2 : 1;
+	return n;
+}
+
 function tokenize(text: string): WordToken[] {
 	const segments = parseTextSegments(text);
 	const tokens: WordToken[] = [];
 	for (const seg of segments) {
 		for (const word of seg.text.split(/\s+/)) {
 			if (word.length === 0) continue;
-			tokens.push({ text: word, link: seg.link, spaceBefore: tokens.length > 0 });
+			// Preserve actual spaces, but allow breaks within Chinese sentences.
+			const pieces = word.match(/[「『（【《“]*(?:[a-zA-Z0-9_.+-]+|.)[，。、：；！？）】》」』”]*/gu) ?? [word];
+			const parts = /[\u2e80-\u9fff]/u.test(word) ? pieces : [word];
+			parts.forEach((part, i) => tokens.push({ text: part, link: seg.link, spaceBefore: i === 0 && tokens.length > 0 }));
 		}
 	}
 	return tokens;
@@ -35,11 +44,11 @@ export function wrapTokens(tokens: WordToken[], maxCharsPerLine: number): WordTo
 	let currentLen = 0;
 	for (const tok of tokens) {
 		const isFirstOnLine = current.length === 0;
-		const addLen = tok.text.length + (isFirstOnLine ? 0 : 1);
+		const addLen = units(tok.text) + (!isFirstOnLine && tok.spaceBefore ? 1 : 0);
 		if (!isFirstOnLine && currentLen + addLen > limit) {
 			lines.push(current);
 			current = [{ ...tok, spaceBefore: false }];
-			currentLen = tok.text.length;
+			currentLen = units(tok.text);
 		} else {
 			current.push(isFirstOnLine ? { ...tok, spaceBefore: false } : tok);
 			currentLen += addLen;
@@ -55,5 +64,5 @@ export function wrapText(text: string, maxCharsPerLine: number): WordToken[][] {
 
 /** Character length of a line as it would actually be displayed (words + one space between each). */
 export function lineLength(line: WordToken[]): number {
-	return line.reduce((sum, t) => sum + t.text.length + (t.spaceBefore ? 1 : 0), 0);
+	return line.reduce((sum, t) => sum + units(t.text) + (t.spaceBefore ? 1 : 0), 0);
 }

@@ -80,7 +80,7 @@ export function parseMindMap(source: string, fallbackTitle: string): MindMapMode
 	// A well-formed text file ends with exactly one trailing newline; strip
 	// it before splitting so it doesn't show up as a spurious blank line
 	// (the serializer always re-adds exactly one trailing newline on output).
-	const trimmedBody = body.endsWith("\n") ? body.slice(0, -1) : body;
+	const trimmedBody = body.replace(/\r?\n$/, "");
 	const lines = trimmedBody.split(/\r?\n/);
 	for (const line of lines) {
 		const headingMatch = HEADING_RE.exec(line);

@@ -245,6 +245,8 @@ function isMac(): boolean {
  * from before the reload survives to hand `findEquivalentNode` directly).
  */
 interface PersistedViewState {
+	mode?: LayoutMode;
+	curve?: boolean;
 	/** Sibling-index path from root to the primary selection, or null if nothing was selected. */
 	selectedPath: number[] | null;
 	/** Sibling-index paths for the full multi-selection (R-multi-select) — empty when there's no selection. */
@@ -563,8 +565,105 @@ class MindMapApp implements ControllerListener {
 	}
 
 	/** First document text after (re)load — mirrors the reference's `buildFromScratch()`. Bakes `layoutMode`/`headingDepth`/`animationNodeThreshold` from whatever `this.config` currently holds (see DECISIONS.md's dated "M4 settings" entry for why these three apply only on next open, not live). */
+	private refreshTools: () => void = () => {};
+
+	private focusRoot() {
+		const box = this.controller!.model.root.layout!;
+		const w = this.container.clientWidth;
+		const mode = this.layoutConfig.mode;
+		const scale = Math.min(.74, Math.max(.25,(w-112)/box.w));
+		const tx = mode === "right-only" ? 88 : mode === "left-only" ? w-88-box.w*scale : (w-box.w*scale)/2;
+		this.renderer!.setViewport({tx,ty:mode === "down" ? 60 : (this.container.clientHeight-box.h*scale)/2,scale});
+	}
+
+	private installTools() {
+		const r = this.renderer!, host = this.container;
+		host.querySelector(".studio")?.remove();
+		const ui = document.createElement("div");
+		ui.className = "studio";
+		host.append(ui);
+		ui.addEventListener("keydown", e => {e.stopPropagation(); if(e.key==="Escape"){close();host.focus();}});
+		const panel = (name:string, parent:HTMLElement=ui) => {
+			const el = document.createElement("div");
+			el.className = name;
+			parent.append(el);
+			return el;
+		};
+		const top = panel("dock top"), bottom = panel("dock bottom"), menu = panel("dock menu"), zoom = panel("dock zoom");
+		const close = () => {menu.hidden = zoom.hidden = true;this.refreshTools();};
+		close();
+		host.addEventListener("pointerdown", e => {if(!ui.contains(e.target as Node)) close();});
+		const btn = (parent:HTMLElement, title:string, d:string, run:()=>void) => {
+			const b = document.createElement("button");
+			b.title = title; b.setAttribute("aria-label",title);
+			if(d) b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+			b.onclick = () => {run();this.refreshTools();host.focus();};
+			parent.append(b);
+			return b;
+		};
+		const fork = "M3 12H8Q11 12 12 8T17 4H21M8 12Q11 12 12 16T17 20H21M8 12H21";
+		btn(top,"切换到 Markdown","M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11",()=>{this.flushPendingWrite();this.vscode.postMessage({type:"studioText"});});
+		btn(top,"定位中心主题","M3 12H21M10 4H20M10 20H20M12 4Q7 4 7 9V15Q7 20 12 20",()=>{close();this.focusRoot();this.persistState();}).className="active";
+		const undo = btn(bottom,"撤销","M9 4L4 9L9 14M4 9H14A5 5 0 0 1 14 19H10",()=>this.controller?.undo());
+		const redo = btn(bottom,"重做","M15 4L20 9L15 14M20 9H10A5 5 0 0 0 10 19H14",()=>this.controller?.redo());
+		const settings = btn(bottom,"结构和分支线",fork,()=>{zoom.hidden=true;menu.hidden=!menu.hidden;});
+		const percent = btn(bottom,"缩放","",()=>{menu.hidden=true;zoom.hidden=!zoom.hidden;});
+		panel("caption",menu).textContent="结构";
+		const modes = panel("modes",menu);
+		const update = () => {
+			const model = this.controller!.model;
+			computeLayout(model.root,this.layoutConfig);
+			r.mount(model,resolveRelations(model,this.title));
+			r.setSelection(this.controller!.selectedIds,this.controller!.selectedId);
+		};
+		const choices: [LayoutMode,string,string][] = [
+			["right-only","向右",fork],["left-only","向左","M21 12H3M16 12Q13 12 12 8T7 4H3M16 12Q13 12 12 16T7 20H3"],
+			["balanced","双侧","M2 5H5C10 5 8 19 13 19H22M2 19H5C10 19 8 5 13 5H22M2 12H22"],
+			["down","向下","M12 3V20M3 19V13Q3 9 7 9H17Q21 9 21 13V19M8 3H16"]
+		];
+		const layouts = choices.map(([mode,title,d])=>btn(modes,title,d,()=>{
+			this.layoutConfig.mode=mode;r.down=mode==="down";update();this.focusRoot();this.persistState();
+		}));
+		panel("caption",menu).textContent="分支线";
+		const lines = panel("modes",menu);
+		const styles = ["M1 12H11V8Q11 3 16 3H23M11 12V16Q11 21 16 21H23","M1 12C15 12 13 4 23 4M1 12C15 12 13 20 23 20"].map((d,i)=>btn(lines,i?"曲线":"圆角折线",d,()=>{r.curve=!!i;update();this.persistState();}));
+		const view = (scale:number,x?:number,y?:number) => {
+			const v=r.getViewport(), cx=host.clientWidth/2,cy=host.clientHeight/2;
+			scale=Math.max(.005,Math.min(3,scale));
+			r.setViewport({scale,tx:cx-(x??(cx-v.tx)/v.scale)*scale,ty:cy-(y??(cy-v.ty)/v.scale)*scale});
+			this.persistState();
+		};
+		const glass="M17 17L22 22M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M7 10H13";
+		btn(zoom,"缩小",glass,()=>view(r.getViewport().scale/1.2));
+		const slider=document.createElement("input");
+		slider.type="range";slider.min="1";slider.max="300";slider.setAttribute("aria-label","缩放比例");
+		slider.oninput=()=>view(Number(slider.value)/100);zoom.append(slider);
+		btn(zoom,"放大",glass+"M10 7V13",()=>view(r.getViewport().scale*1.2));
+		btn(zoom,"适应画布","M3 8V3H8M16 3H21V8M3 16V21H8M16 21H21V16M10 12H14M12 10V14",()=>{
+			let x=Infinity,y=Infinity,u=-Infinity,v=-Infinity;
+			for(const node of collectVisibleNodes(this.controller!.model.root)){
+				const b=node.layout!;x=Math.min(x,b.x);y=Math.min(y,b.y);u=Math.max(u,b.x+b.w);v=Math.max(v,b.y+b.h);
+			}
+			view(Math.min(1,(host.clientWidth-150)/(u-x),(host.clientHeight-100)/(v-y)),(x+u)/2,(y+v)/2);
+		});
+		this.refreshTools=()=>{
+			const pct=Math.round(r.getViewport().scale*100);
+			percent.textContent=pct+"%";slider.value=String(pct);
+			undo.disabled=!this.controller?.canUndo();redo.disabled=!this.controller?.canRedo();
+			settings.classList.toggle("active",!menu.hidden);
+			layouts.forEach((b,i)=>b.classList.toggle("active",this.layoutConfig.mode===choices[i][0]));
+			styles.forEach((b,i)=>b.classList.toggle("active",r.curve===!!i));
+		};
+		r.setViewportChangeHandler(this.refreshTools);
+		this.refreshTools();
+	}
+
+
 	private buildFromScratch(text: string): void {
-		this.layoutConfig = { ...DEFAULT_LAYOUT_CONFIG, mode: this.config.layoutMode };
+		const saved = this.vscode.getState() as PersistedViewState | undefined;
+		this.layoutConfig = { ...DEFAULT_LAYOUT_CONFIG, mode: saved?.mode ?? this.config.layoutMode,
+			nodeHeight: 30, siblingGap: 5, levelGap: 56, paddingX: 24, charWidth: 8.55,
+			maxCharsPerLine: 54, lineHeight: 23, baselineFontSize: 16, minFontSize: 16, rootFontSize: 20, fontSizeStep: 3 };
 		this.serializeConfig = { ...DEFAULT_SERIALIZE_CONFIG, headingDepth: this.config.headingDepth };
 
 		const model = parseMindMap(text, this.title);
@@ -601,7 +700,11 @@ class MindMapApp implements ControllerListener {
 		this.renderer.setManualMoveHandler((id, pos) => this.controller?.setManualPosition(id, pos));
 		this.renderer.setReorderHandler((id, targetId, position) => this.controller?.moveNode(id, targetId, position));
 		this.renderer.setManualWidthHandler((id, width) => this.controller?.setManualWidth(id, width));
+		this.renderer.down = this.layoutConfig.mode === "down";
+		this.renderer.curve = saved?.curve ?? false;
 		this.renderer.mount(model, activeRelations);
+		this.installTools();
+		if (!saved?.viewport && this.layoutConfig.mode !== "balanced") this.focusRoot();
 		this.restoreViewState();
 	}
 
@@ -657,6 +760,7 @@ class MindMapApp implements ControllerListener {
 		this.controller.addListener(this);
 		this.renderer.mount(newModel, activeRelations);
 		this.renderer.selectNode(newSelectedId);
+		this.refreshTools();
 		this.persistState();
 	}
 
@@ -688,6 +792,7 @@ class MindMapApp implements ControllerListener {
 		this.reconcilePersistentIds();
 		this.renderer.update(this.controller.model, activeRelations);
 		this.renderer.setSelection(this.controller.selectedIds, this.controller.selectedId);
+		this.refreshTools();
 		this.data = serializeMindMap(this.controller.model, this.serializeConfig);
 		this.scheduleWrite();
 		this.persistState();
@@ -710,6 +815,7 @@ class MindMapApp implements ControllerListener {
 		if (!this.controller) return;
 		const selectedNode = this.controller.selectedId ? this.controller.model.byId.get(this.controller.selectedId) : undefined;
 		const state: PersistedViewState = {
+			mode: this.layoutConfig.mode, curve: this.renderer?.curve,
 			selectedPath: selectedNode ? pathOf(selectedNode) : null,
 			selectedPaths: Array.from(this.controller.selectedIds)
 				.map((id) => this.controller!.model.byId.get(id))
@@ -1643,7 +1749,7 @@ if (container) {
 		// the user placing the caret / typing a query / picking a menu item,
 		// not a request to refocus the mind map canvas (same reasoning as
 		// the reference's identical guard in MindMapView.onOpen).
-		if ((evt.target as HTMLElement).closest(".mm-inline-editor, .mm-search-panel, .mm-link-modal-backdrop, .mm-context-menu")) return;
+		if ((evt.target as HTMLElement).closest(".studio, .mm-inline-editor, .mm-search-panel, .mm-link-modal-backdrop, .mm-context-menu")) return;
 		container.focus();
 	});
 	// Ready-handshake: the host waits for this instead of posting into a

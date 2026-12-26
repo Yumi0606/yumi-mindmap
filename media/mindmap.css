@@ -708,3 +708,43 @@ body {
 .mm-status-badge-ready circle {
 	fill: var(--vscode-terminal-ansiCyan);
 }
+
+/* Studio canvas */
+.mm-node-text {text-rendering:geometricPrecision}
+.mm-svg,.mm-inline-editor,.studio {font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;background:#fff;color:#202632}
+.mm-svg .mm-edge {fill:none;stroke:#3265ff;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+.mm-svg .mm-node .mm-node-text {fill:#202631}
+.mm-svg .mm-node.mm-node-root .mm-node-rect {fill:#285aff;stroke:none}
+.mm-svg .mm-node.mm-node-root .mm-node-text {fill:white;font-weight:600}
+.mm-svg .mm-node:not(.mm-node-root):hover .mm-node-rect {fill:#f3f6ff}
+.mm-svg .mm-node.mm-selected .mm-node-rect,.mm-svg .mm-node.mm-drop-target .mm-node-rect {stroke:#3165ff;stroke-width:1.8;fill:#edf3ff}
+.mm-svg .mm-node.mm-node-root.mm-selected .mm-node-rect {fill:#1645d7;stroke:#92afff;stroke-width:3}
+.mm-svg .mm-fold-badge:not(.mm-fold-badge-folded) {opacity:0}
+.mm-svg .mm-node:hover .mm-fold-badge,.mm-svg .mm-selected .mm-fold-badge {opacity:1}
+.mm-svg .mm-fold-badge circle:not([fill="transparent"]) {fill:white;stroke:#3567ff}
+.mm-svg .mm-fold-badge text {fill:#265bfa}
+.mm-inline-editor {border:1.5px solid #3265ff;border-radius:6px;outline:none}
+.studio {position:absolute;inset:0;pointer-events:none;background:transparent;font-size:14px}
+.studio .dock {position:absolute;pointer-events:auto;background:white;border:1px solid #dce0e6;border-radius:9px;box-shadow:0 4px 11px #151e321a;display:flex;align-items:center;padding:4px}
+.studio [hidden]{display:none!important}
+.studio .top,.studio .bottom {left:24px;flex-direction:column}
+.studio .top {top:24px}
+.studio .bottom {bottom:24px}
+.studio button {color:#262c37;background:transparent;border:none;border-radius:6px;display:grid;place-items:center;width:42px;height:44px;cursor:pointer;font:inherit;font-size:13px}
+.studio button:disabled {color:#b8bfc9;cursor:default}
+.studio button:hover:not(:disabled){background:#f2f4f8}
+.studio button.active {color:#2359ff}
+.studio .top button+button {border-top:1px solid #e4e7ed;border-radius:0}
+.studio svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.studio .menu,.studio .zoom {left:86px;bottom:24px}
+.studio .menu {bottom:68px;display:block;padding:14px 16px;width:min(252px,calc(100vw - 136px))}
+.studio .caption {font-size:15px;line-height:24px;margin-bottom:8px}
+.studio .modes {display:flex;gap:9px;justify-content:space-between}
+.studio .modes+.caption {margin-top:12px}
+.studio .modes button {flex:1;color:#535966;min-width:0}
+.studio .modes button.active {background:#e7eeff;color:#245aff}
+.studio .modes svg {width:30px;height:26px}
+.studio .modes:last-child button {height:52px}
+.studio .modes:last-child svg {width:42px;height:32px;stroke-width:1.25}
+.studio input {accent-color:#3265ff;width:min(120px,calc(100vw - 250px));height:4px}
+@media(max-height:360px){.studio .top{display:none}.studio .menu{bottom:8px}}

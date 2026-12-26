@@ -1,9 +1,9 @@
 {
-	"name": "mindmap-view",
-	"displayName": "Mind Map View",
-	"description": "Mind mapping custom editor for markdown files, with true bidirectional sync.",
-	"version": "0.0.2",
-	"publisher": "TODO-set-publisher-id",
+	"name": "mindmap-studio",
+	"displayName": "Mind Map Studio · 知识树",
+	"description": "在 Markdown 中编辑思维导图，支持中文换行、四种结构和两种分支线。",
+	"version": "0.1.0",
+	"publisher": "local-studio",
 	"private": true,
 	"license": "MIT",
 	"engines": {
@@ -17,7 +17,7 @@
 		"untrustedWorkspaces": {
 			"supported": true,
 			"restrictedConfigurations": [
-				"mindmapView.pastedImageFolder"
+				"mindmapStudio.pastedImageFolder"
 			]
 		},
 		"virtualWorkspaces": {
@@ -30,8 +30,8 @@
 	"contributes": {
 		"customEditors": [
 			{
-				"viewType": "mindmapView.editor",
-				"displayName": "Mind Map",
+				"viewType": "mindmapStudio.editor",
+				"displayName": "Mind Map Studio · 知识树",
 				"selector": [
 					{
 						"filenamePattern": "*.md"
@@ -42,62 +42,62 @@
 		],
 		"commands": [
 			{
-				"command": "mindmapView.openAsMindMap",
-				"title": "Open as Mind Map"
+				"command": "mindmapStudio.openAsMindMap",
+				"title": "Open as Mind Map Studio"
 			},
 			{
-				"command": "mindmapView.undo",
-				"title": "Mind Map: Undo"
+				"command": "mindmapStudio.undo",
+				"title": "Mind Map Studio: Undo"
 			},
 			{
-				"command": "mindmapView.redo",
-				"title": "Mind Map: Redo"
+				"command": "mindmapStudio.redo",
+				"title": "Mind Map Studio: Redo"
 			},
 			{
-				"command": "mindmapView.search",
-				"title": "Mind Map: Search"
+				"command": "mindmapStudio.search",
+				"title": "Mind Map Studio: Search"
 			},
 			{
-				"command": "mindmapView.rebalance",
-				"title": "Mind Map: Rebalance"
+				"command": "mindmapStudio.rebalance",
+				"title": "Mind Map Studio: Rebalance"
 			},
 			{
-				"command": "mindmapView.linkEditor",
-				"title": "Mind Map: Edit Link"
+				"command": "mindmapStudio.linkEditor",
+				"title": "Mind Map Studio: Edit Link"
 			},
 			{
-				"command": "mindmapView.toggleFold",
-				"title": "Mind Map: Toggle Fold"
+				"command": "mindmapStudio.toggleFold",
+				"title": "Mind Map Studio: Toggle Fold"
 			},
 			{
-				"command": "mindmapView.toggleStatusDone",
-				"title": "Mind Map: Toggle 'Done' Status"
+				"command": "mindmapStudio.toggleStatusDone",
+				"title": "Mind Map Studio: Toggle 'Done' Status"
 			},
 			{
-				"command": "mindmapView.statusQuickPick",
-				"title": "Mind Map: Set Node Status..."
+				"command": "mindmapStudio.statusQuickPick",
+				"title": "Mind Map Studio: Set Node Status..."
 			},
 			{
-				"command": "mindmapView.goToSection",
-				"title": "Mind Map: Go to Note Section"
+				"command": "mindmapStudio.goToSection",
+				"title": "Mind Map Studio: Go to Note Section"
 			},
 			{
-				"command": "mindmapView.toggleToText",
-				"title": "Mind Map: Switch to Markdown Editor"
+				"command": "mindmapStudio.toggleToText",
+				"title": "Mind Map Studio: Switch to Markdown Editor"
 			},
 			{
-				"command": "mindmapView.toggleToMindMap",
-				"title": "Mind Map: Switch to Mind Map Editor"
+				"command": "mindmapStudio.toggleToMindMap",
+				"title": "Mind Map Studio: Switch to Mind Map Studio Editor"
 			},
 			{
-				"command": "mindmapView.goToMindMapNode",
-				"title": "Mind Map: Go to Mind Map Node"
+				"command": "mindmapStudio.goToMindMapNode",
+				"title": "Mind Map Studio: Go to Mind Map Studio Node"
 			}
 		],
 		"menus": {
 			"editor/context": [
 				{
-					"command": "mindmapView.goToMindMapNode",
+					"command": "mindmapStudio.goToMindMapNode",
 					"when": "editorLangId == markdown",
 					"group": "navigation"
 				}
@@ -105,121 +105,129 @@
 		},
 		"keybindings": [
 			{
-				"command": "mindmapView.undo",
+				"command": "mindmapStudio.undo",
 				"key": "ctrl+z",
 				"mac": "cmd+z",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.redo",
+				"command": "mindmapStudio.redo",
 				"key": "ctrl+shift+z",
 				"mac": "cmd+shift+z",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.redo",
+				"command": "mindmapStudio.redo",
 				"key": "ctrl+y",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.search",
+				"command": "mindmapStudio.search",
 				"key": "ctrl+f",
 				"mac": "cmd+f",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.rebalance",
+				"command": "mindmapStudio.rebalance",
 				"key": "ctrl+shift+b",
 				"mac": "cmd+shift+b",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.linkEditor",
+				"command": "mindmapStudio.linkEditor",
 				"key": "ctrl+k",
 				"mac": "cmd+k",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.toggleFold",
+				"command": "mindmapStudio.toggleFold",
 				"key": "ctrl+/",
 				"mac": "cmd+/",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.toggleStatusDone",
+				"command": "mindmapStudio.toggleStatusDone",
 				"key": "ctrl+shift+d",
 				"mac": "cmd+shift+d",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.statusQuickPick",
+				"command": "mindmapStudio.statusQuickPick",
 				"key": "ctrl+shift+i",
 				"mac": "cmd+shift+i",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.goToSection",
+				"command": "mindmapStudio.goToSection",
 				"key": "ctrl+shift+g",
 				"mac": "cmd+shift+g",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.toggleToText",
+				"command": "mindmapStudio.toggleToText",
 				"key": "ctrl+m",
 				"mac": "cmd+m",
-				"when": "activeCustomEditorId == 'mindmapView.editor'"
+				"when": "activeCustomEditorId == 'mindmapStudio.editor'"
 			},
 			{
-				"command": "mindmapView.toggleToMindMap",
-				"key": "ctrl+m",
-				"mac": "cmd+m",
+				"command": "mindmapStudio.toggleToMindMap",
+				"key": "ctrl+alt+m",
+				"mac": "cmd+alt+m",
 				"when": "editorTextFocus && editorLangId == 'markdown'"
 			}
 		],
 		"configuration": {
 			"title": "Mind Map View",
 			"properties": {
-				"mindmapView.writeDebounceMs": {
+				"mindmapStudio.writeDebounceMs": {
 					"type": "number",
 					"default": 400,
 					"minimum": 100,
 					"maximum": 5000,
 					"description": "How long to wait (ms) after your last edit in the map before writing it back to the file. Takes effect immediately for already-open maps."
 				},
-				"mindmapView.externalEditForwardDebounceMs": {
+				"mindmapStudio.externalEditForwardDebounceMs": {
 					"type": "number",
 					"default": 300,
 					"minimum": 0,
 					"maximum": 5000,
 					"description": "How long to wait (ms) after an external change to the file (e.g. edited in a split text editor) before refreshing an open map. Takes effect immediately for already-open maps."
 				},
-				"mindmapView.animationNodeThreshold": {
+				"mindmapStudio.animationNodeThreshold": {
 					"type": "number",
 					"default": 500,
 					"minimum": 50,
 					"maximum": 10000,
 					"description": "Above this many visible nodes, fold/unfold position animations turn off and changes apply instantly. Takes effect the next time a map is opened."
 				},
-				"mindmapView.headingDepth": {
+				"mindmapStudio.headingDepth": {
 					"type": "number",
-					"default": 1,
+					"default": 0,
 					"minimum": 0,
 					"maximum": 5,
 					"description": "Nodes at or above this depth are written as markdown headings; deeper nodes become list items. Root is depth 0 (always H1); the default (1) means first-level branches are H2. Takes effect the next time a map is opened."
 				},
-				"mindmapView.layoutMode": {
+				"mindmapStudio.layoutMode": {
 					"type": "string",
-					"enum": ["balanced", "right-only", "left-only"],
-					"enumDescriptions": ["Balance first-level branches left and right of the root", "Place all first-level branches to the right of the root", "Place all first-level branches to the left of the root"],
-					"default": "balanced",
+					"enum": [
+						"balanced",
+						"right-only",
+						"left-only"
+					],
+					"enumDescriptions": [
+						"Balance first-level branches left and right of the root",
+						"Place all first-level branches to the right of the root",
+						"Place all first-level branches to the left of the root"
+					],
+					"default": "right-only",
 					"description": "How first-level branches are arranged around the root. Takes effect the next time a map is opened."
 				},
-				"mindmapView.pastedImageFolder": {
+				"mindmapStudio.pastedImageFolder": {
 					"type": "string",
 					"default": "",
 					"description": "Folder, relative to the markdown file's own folder, where images pasted from the clipboard into the map are saved. Empty (the default) saves them alongside the file. Example: \"assets\". Read fresh on each paste, so it takes effect immediately."
 				},
-				"mindmapView.showRelations": {
+				"mindmapStudio.showRelations": {
 					"type": "boolean",
 					"default": true,
 					"description": "Show same-document relation arrows and cross-document relation badges. Takes effect the next time a map is opened."

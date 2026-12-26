@@ -53,14 +53,12 @@ describe("media/mindmap.css theming", () => {
 		expect(css.includes(".theme-light")).toBe(false);
 	});
 
-	it("maps the 8-slot branch palette to VS Code chart/terminal theme colors, not hardcoded hex values", () => {
+	it("keeps theme tokens and applies the Studio canvas palette", () => {
 		for (let i = 0; i < 8; i++) {
 			const re = new RegExp(`--mm-color-c${i}:\\s*var\\(--vscode-(charts-|terminal-ansi)[a-zA-Z]+\\)`);
 			expect(re.test(css)).toBe(true);
 		}
-		// No 6-digit hex codes left anywhere (the old hardcoded tone sets) —
-		// a light regression guard against a future "just add a hex value"
-		// edit that would reintroduce a hand-picked, unverified color.
-		expect(css.match(/#[0-9a-fA-F]{6}\b/g)).toBeNull();
+		expect(css).toContain(".mm-svg .mm-edge {fill:none;stroke:#3265ff");
+		expect(css).toContain(".mm-node .mm-node-text {fill:#202631}");
 	});
 });

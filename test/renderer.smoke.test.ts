@@ -129,31 +129,11 @@ describe("SvgRenderer", () => {
 		});
 	});
 
-	it("renders each edge as a filled ribbon that tapers continuously from the parent's branch width to the child's, not a constant-width stroke", () => {
-		// Higher-fidelity version of R10: a single connector narrows continuously
-		// along its own length, not just level-to-level (see DECISIONS.md).
-		const { model, container } = mount(["# Root", "## Branch A", "- a"].join("\n"), { mode: "right-only" });
-		const branch = model.root.children[0]; // depth 1, parent = root (depth 0)
-		const a = branch.children[0]; // depth 2, parent = branch (depth 1)
-
-		// No stroke is used at all — width comes entirely from fill geometry.
-		expect(container.querySelectorAll(".mm-edge")[0].getAttribute("stroke-width")).toBeNull();
-
-		const widthsOf = (d: string): { start: number; end: number } => {
-			const nums = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
-			const points: [number, number][] = [];
-			for (let i = 0; i < nums.length; i += 2) points.push([nums[i], nums[i + 1]]);
-			const dist = (p: [number, number], q: [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-			const n = (points.length - 2) / 2; // top row length - 1 (== TAPER_SAMPLES)
-			return { start: dist(points[0], points[points.length - 1]), end: dist(points[n], points[n + 1]) };
-		};
-
-		const branchWidths = widthsOf(container.querySelector(`[data-child-id="${branch.id}"]`)!.getAttribute("d")!);
-		const aWidths = widthsOf(container.querySelector(`[data-child-id="${a.id}"]`)!.getAttribute("d")!);
-
-		expect(branchWidths.start).toBeGreaterThan(branchWidths.end); // Root -> Branch A narrows from depth-0 to depth-1 width
-		expect(aWidths.start).toBeCloseTo(branchWidths.end, 1); // Branch A -> a continues narrowing, starting where the previous edge left off
-		expect(aWidths.end).toBeLessThan(aWidths.start);
+	it("draws rounded branches that meet child nodes", () => {
+		const { container } = mount("# Root\n- A\n- B", {mode:"right-only"});
+		const paths = container.querySelectorAll(".mm-edge");
+		expect(paths).toHaveLength(2);
+		for (const path of paths) expect(path.getAttribute("d")).toMatch(/^M.* Q.* L/);
 	});
 
 	it("ends an edge at the child's near edge (short hop, not stretched across its whole box) and anchors the child's text right next to that tip", () => {
@@ -165,10 +145,7 @@ describe("SvgRenderer", () => {
 
 		const midpointX = (d: string): number => {
 			const nums = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
-			const points: [number, number][] = [];
-			for (let i = 0; i < nums.length; i += 2) points.push([nums[i], nums[i + 1]]);
-			const n = (points.length - 2) / 2; // index of the last centerline sample (top row)
-			return (points[n][0] + points[n + 1][0]) / 2; // average of the two far-end offset points = the centerline's endpoint x
+			return nums[nums.length-2];
 		};
 
 		const branchEdgeD = container.querySelector(`[data-child-id="${branch.id}"]`)!.getAttribute("d")!;
