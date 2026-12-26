@@ -13,6 +13,14 @@ export type TextMetricsConfig = Pick<
 > &
 	NodeBoxConfig;
 
+type Gesture = {
+	pointer: number; x: number; y: number; tx: number; ty: number; scale: number; moved: boolean;
+} & (
+	| { kind: "pan" }
+	| { kind: "resize"; node: MindNode; width: number; min: number; direction: number; next?: number }
+	| { kind: "move"; node: MindNode; clientX?: number; clientY?: number }
+);
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 interface Viewport {
@@ -218,13 +226,8 @@ export class SvgRenderer {
 	curve = false;
 	private readonly view: Viewport;
 	private rafHandle: number | null = null;
-	private dragging = false;
-	private lastPointerX = 0;
-	private lastPointerY = 0;
-	private panStartX = 0;
-	private panStartY = 0;
-	/** Set at pointerup when a background pointerdown/up pair moved more than the click threshold (an actual pan, not a click) — the native `click` event that follows still fires regardless, so `onClick` checks this to avoid clearing the selection after every pan gesture. */
-	private suppressNextBackgroundClick = false;
+	private gesture: Gesture | null = null;
+	private previewWidth?: (id: string, width?: number) => void;
 	private selectedIds: Set<string> = new Set();
 	private primaryId: string | null = null;
 
@@ -239,7 +242,6 @@ export class SvgRenderer {
 	private onBackgroundClick: (() => void) | null = null;
 	private onLinkClick: ((kind: LinkKind, target: string) => void) | null = null;
 	private onImageClick: ((kind: LinkKind, target: string) => void) | null = null;
-	private onManualMove: ((nodeId: string, pos: { x: number; y: number }) => void) | null = null;
 	private onReorder: ((nodeId: string, targetId: string, position: DropPosition) => void) | null = null;
 	private onManualWidth: ((nodeId: string, width: number) => void) | null = null;
 	private onNodeContextMenu: ((nodeId: string, evt: MouseEvent) => void) | null = null;
@@ -248,8 +250,6 @@ export class SvgRenderer {
 	/** F3: fired once per applied frame (from `scheduleApplyViewport`'s rAF callback, after the transform is written and `recull()` runs) whenever `tx`/`ty`/`scale` change — never per raw wheel/pointermove event, so this stays batched. Lets the view layer keep an open inline editor glued to its node during pan/zoom without this class knowing an editor exists. */
 	private onViewportChange: (() => void) | null = null;
 
-	private dragNode: { nodeId: string; manual: boolean; startClientX: number; startClientY: number; origX: number; origY: number } | null = null;
-	private resizeNode: { nodeId: string; side: "L" | "R"; startClientX: number; origX: number; origWidth: number } | null = null;
 	private dropTargetId: string | null = null;
 	private dropPosition: DropPosition | null = null;
 	/** Insertion line shown for a "before"/"after" (same-level reorder) drop — a plain highlight box on the target (as used for "inside") can't distinguish "nest into" from "reorder next to", so this draws a separate line at the target's top/bottom edge instead. Hidden (no `y1`/`y2` set, `display: none`) whenever `dropPosition` isn't "before"/"after". */
@@ -322,7 +322,10 @@ export class SvgRenderer {
 		this.svg.addEventListener("pointerdown", this.onPointerDown);
 		this.svg.addEventListener("pointermove", this.onPointerMove);
 		this.svg.addEventListener("pointerup", this.onPointerUp);
-		this.svg.addEventListener("pointerleave", this.onPointerUp);
+		this.svg.addEventListener("pointercancel", this.onCancel);
+		this.svg.addEventListener("lostpointercapture", this.onCancel);
+		window.addEventListener("blur", this.cancelGesture);
+		window.addEventListener("keydown", this.escape, true);
 		this.svg.addEventListener("wheel", this.onWheel, { passive: false });
 		this.svg.addEventListener("click", this.onClick);
 		this.svg.addEventListener("contextmenu", this.onContextMenu);
@@ -379,9 +382,13 @@ export class SvgRenderer {
 		this.onImageClick = fn;
 	}
 
-	/** Alt+drag (R12): fired once on drop with the node's final absolute position. */
-	setManualMoveHandler(fn: (nodeId: string, pos: { x: number; y: number }) => void): void {
-		this.onManualMove = fn;
+	/** Reuse the current links during geometry-only preview frames. */
+	refreshGeometry(model: MindMapModel): void {
+		this.update(model, this.activeRelations);
+	}
+
+	setWidthPreview(preview: (id: string, width?: number) => void): void {
+		this.previewWidth = preview;
 	}
 
 	/**
@@ -697,7 +704,7 @@ export class SvgRenderer {
 		const scale = scaleForDepth(node.depth, this.textCfg);
 		const maxWidthPx = this.wrapCeilingFor(node);
 		const maxCharsPerLine = Math.max(1, Math.floor((maxWidthPx - this.textCfg.paddingX * scale) / (this.textCfg.charWidth * scale)));
-		const lines = wrapText(node.text, maxCharsPerLine);
+		const lines = wrapText(node.text, maxCharsPerLine, node.manualWidth !== undefined);
 
 		while (textEl.firstChild) textEl.removeChild(textEl.firstChild);
 
@@ -1085,7 +1092,7 @@ export class SvgRenderer {
 	getNodeEditMetrics(node: MindNode): { minWidth: number; maxWidth: number; fontSize: number } {
 		const depthScale = scaleForDepth(node.depth, this.textCfg);
 		return {
-			minWidth: 16 * this.textCfg.charWidth * depthScale * this.view.scale,
+			minWidth: (node.manualWidth ?? 16 * this.textCfg.charWidth * depthScale) * this.view.scale,
 			maxWidth: this.wrapCeilingFor(node) * this.view.scale,
 			fontSize: fontSizeForDepth(node.depth, this.textCfg) * this.view.scale,
 		};
@@ -1191,10 +1198,14 @@ export class SvgRenderer {
 	}
 
 	destroy(): void {
+		this.cancelGesture();
 		this.svg.removeEventListener("pointerdown", this.onPointerDown);
 		this.svg.removeEventListener("pointermove", this.onPointerMove);
 		this.svg.removeEventListener("pointerup", this.onPointerUp);
-		this.svg.removeEventListener("pointerleave", this.onPointerUp);
+		this.svg.removeEventListener("pointercancel", this.onCancel);
+		this.svg.removeEventListener("lostpointercapture", this.onCancel);
+		window.removeEventListener("blur", this.cancelGesture);
+		window.removeEventListener("keydown", this.escape, true);
 		this.svg.removeEventListener("wheel", this.onWheel);
 		this.svg.removeEventListener("click", this.onClick);
 		this.svg.removeEventListener("contextmenu", this.onContextMenu);
@@ -1220,221 +1231,204 @@ export class SvgRenderer {
 	};
 
 	private onPointerDown = (evt: PointerEvent): void => {
-		// Right-click (button 2) must never start a drag/resize/pan gesture
-		// or call capturePointer — none of that had a button check before,
-		// so a right-click's pointerdown was captured by this.svg like any
-		// other, and that capture could retarget the mouse events Chromium
-		// derives afterward (the same class of problem `resolveClickOrigin`
-		// already works around for `click`/`dblclick`) — plausibly breaking
-		// the `contextmenu` event that follows. Left (0) and middle (1,
-		// used for pan — see the README) still fall through unchanged.
-		if (evt.button === 2) return;
+		if (this.gesture || evt.button > 1) return;
+		this.suppressClick = false;
 		const target = evt.target as Element;
-		// Fold/cross-doc badges sit at the same node edge as the resize
-		// handle (which spans the node's full height, while a badge is only
-		// ~16px tall) and are themselves nested inside `.mm-node` — without
-		// this early return, a click a few px off the badge's vertical
-		// center hits the resize strip instead (an accidental width-resize
-		// drag), and even a clean hit on the badge falls through to the
-		// generic node-drag branch below, where a few px of hand jitter
-		// between pointerdown/up gets misread as a drag/reorder instead of
-		// a click, silently swallowing the fold-toggle click. Returning here
-		// makes both badges a dead zone for drag/resize, so a click there
-		// always reaches the plain `click` handler's badge logic.
-		if (target.closest(".mm-fold-badge") || target.closest(".mm-cross-doc-badge")) return;
-		if (target.closest(".mm-resize-handle")) {
-			const nodeG = target.closest(".mm-node") as SVGGElement | null;
-			const nodeId = nodeG?.dataset.nodeId;
-			const layout = nodeId ? this.lastLayout.get(nodeId) : undefined;
-			if (nodeId && layout) {
-				const side = this.lastModel?.byId.get(nodeId)?.layout?.side ?? "R";
-				this.resizeNode = {
-					nodeId,
-					side,
-					startClientX: evt.clientX,
-					origX: layout.x,
-					origWidth: layout.w,
-				};
-				this.capturePointer(evt.pointerId);
-			}
-			return;
-		}
-		const nodeG = target.closest(".mm-node") as SVGGElement | null;
-		if (nodeG?.dataset.nodeId) {
-			const nodeId = nodeG.dataset.nodeId;
-			const layout = this.lastLayout.get(nodeId);
-			if (layout) {
-				this.dragNode = {
-					nodeId,
-					manual: evt.altKey,
-					startClientX: evt.clientX,
-					startClientY: evt.clientY,
-					origX: layout.x,
-					origY: layout.y,
-				};
-				this.capturePointer(evt.pointerId);
-			}
-			return;
-		}
-		this.dragging = true;
-		this.lastPointerX = evt.clientX;
-		this.lastPointerY = evt.clientY;
-		this.panStartX = evt.clientX;
-		this.panStartY = evt.clientY;
-		this.capturePointer(evt.pointerId);
+		if (target.closest(".mm-fold-badge,.mm-cross-doc-badge,.mm-status-badge")) return;
+		const id = target.closest<SVGGElement>(".mm-node")?.dataset.nodeId;
+		const node = id ? this.lastModel?.byId.get(id) : undefined;
+		const start = { pointer: evt.pointerId, x: evt.clientX, y: evt.clientY, moved: false, ...this.view };
+		if (evt.button === 1 || !node?.layout) {
+			this.gesture = { ...start, kind: "pan" };
+		} else if (target.closest(".mm-resize-handle")) {
+			const minimum = getImageEmbed(node.text) ? this.textCfg.imageThumbWidth * scaleForDepth(node.depth,this.textCfg) : 0;
+			this.gesture = { ...start, kind: "resize", node, width: node.layout.w, min: Math.max(64,minimum),
+				direction: node.layout.side === "L" ? -1 : 1 };
+		} else if (node.parent) {
+			this.gesture = { ...start, kind: "move", node };
+		} else return;
+		this.svg.setPointerCapture?.(evt.pointerId);
 	};
 
-	/** Guarded: some test/embedding environments (jsdom) don't implement the Pointer Events capture API. */
-	private capturePointer(pointerId: number): void {
-		if (typeof this.svg.setPointerCapture === "function") this.svg.setPointerCapture(pointerId);
+	private widthAt(g: Extract<Gesture,{kind:"resize"}>, x:number): number {
+		return Math.max(g.min, g.width + g.direction * (x-g.x) / g.scale);
 	}
 
-	/**
-	 * Released explicitly on pointerup rather than relying on the
-	 * spec's implicit release — while capture is active, some browsers
-	 * retarget the mouse-derived `click`/`dblclick` events that follow to
-	 * the capturing element (this.svg) instead of the actual node under
-	 * the cursor, which broke `closest(".mm-node")` lookups downstream.
-	 * Releasing promptly avoids depending on that timing at all.
-	 */
-	private releasePointer(pointerId: number): void {
-		if (typeof this.svg.releasePointerCapture === "function" && this.svg.hasPointerCapture?.(pointerId)) {
-			this.svg.releasePointerCapture(pointerId);
+	private frame: number | null = null;
+	private suppressClick = false;
+	private ghost?: SVGGElement;
+
+	private buildGhost(source: MindNode): void {
+		const ghost = el("g");
+		ghost.classList.add("mm-ghost");
+		ghost.setAttribute("aria-hidden","true");
+		for (const n of collectVisibleNodes(source)) {
+			const edge = this.edgeEls.get(n.id);
+			const group = this.nodeEls.get(n.id)?.g;
+			if (edge && n !== source) ghost.append(edge.cloneNode(true));
+			if (group) ghost.append(group.cloneNode(true));
 		}
+		for (const elem of ghost.querySelectorAll("[data-node-id],[data-child-id]")) {
+			elem.removeAttribute("data-node-id");
+			elem.removeAttribute("data-child-id");
+		}
+		this.viewportG.append(ghost);
+		this.ghost = ghost;
 	}
 
-	/** Absolute minimum wrap width a drag-resize can produce, regardless of config — a resize handle dragged to nothing shouldn't be able to collapse a node past readability. */
-	private static readonly MIN_RESIZE_WIDTH = 40;
-
-	private onPointerMove = (evt: PointerEvent): void => {
-		if (this.resizeNode) {
-			const dx = (evt.clientX - this.resizeNode.startClientX) / this.view.scale;
-			// Dragging the handle away from the parent (right on the right
-			// side, left on the left side) grows the box; the opposite
-			// direction shrinks it.
-			const grow = this.resizeNode.side === "R" ? dx : -dx;
-			const newWidth = Math.max(SvgRenderer.MIN_RESIZE_WIDTH, this.resizeNode.origWidth + grow);
-			const dom = this.nodeEls.get(this.resizeNode.nodeId);
-			if (dom) {
-				dom.rect.setAttribute("width", String(newWidth));
-				dom.text.setAttribute("x", String(newWidth / 2));
-				if (this.resizeNode.side === "L") {
-					const newX = this.resizeNode.origX + (this.resizeNode.origWidth - newWidth);
-					dom.g.setAttribute("transform", `translate(${newX}, ${this.lastLayout.get(this.resizeNode.nodeId)?.y ?? 0})`);
-					dom.resizeHandle.setAttribute("x", "-3");
-				} else {
-					dom.resizeHandle.setAttribute("x", String(newWidth - 3));
-				}
-			}
+	private onPointerMove = (e: PointerEvent): void => {
+		const g = this.gesture;
+		if (!g || e.pointerId !== g.pointer) return;
+		const dx = e.clientX - g.x, dy = e.clientY - g.y;
+		if (!g.moved && Math.max(Math.abs(dx), g.kind === "resize" ? 0 : Math.abs(dy)) <= 3) return;
+		g.moved = true;
+		this.svg.classList.add("mm-gesturing");
+		this.svg.classList.toggle("mm-resizing", g.kind === "resize");
+		if (g.kind === "pan") {
+			this.view.tx = g.tx + dx;
+			this.view.ty = g.ty + dy;
+			this.scheduleApplyViewport();
 			return;
 		}
-		if (this.dragNode) {
-			const dx = (evt.clientX - this.dragNode.startClientX) / this.view.scale;
-			const dy = (evt.clientY - this.dragNode.startClientY) / this.view.scale;
-			if (this.dragNode.manual) {
-				// Live preview: move just this node's own transform. No model
-				// mutation, no relayout, no other DOM writes per move event.
-				const dom = this.nodeEls.get(this.dragNode.nodeId);
-				dom?.g.setAttribute("transform", `translate(${this.dragNode.origX + dx}, ${this.dragNode.origY + dy})`);
-			} else {
-				const targetId = this.findNodeUnderPoint(evt.clientX, evt.clientY, this.dragNode.nodeId);
-				const position = targetId ? this.computeDropPosition(targetId, evt.clientY) : null;
-				this.setDropTarget(targetId, position);
-			}
+		if (g.kind === "resize") {
+			g.next = this.widthAt(g,e.clientX);
+			if (this.frame === null) this.frame = requestAnimationFrame(() => {
+				this.frame = null;
+				if (this.gesture === g) this.previewWidth?.(g.node.id, g.next);
+			});
 			return;
 		}
-		if (!this.dragging) return;
-		const dx = evt.clientX - this.lastPointerX;
-		const dy = evt.clientY - this.lastPointerY;
-		this.lastPointerX = evt.clientX;
-		this.lastPointerY = evt.clientY;
-		this.view.tx += dx;
-		this.view.ty += dy;
-		this.scheduleApplyViewport();
+		if (!this.ghost) this.buildGhost(g.node);
+		g.clientX = e.clientX;
+		g.clientY = e.clientY;
+		this.movePreview(g);
 	};
 
-	private onPointerUp = (evt: PointerEvent): void => {
-		this.releasePointer(evt.pointerId);
-		if (this.resizeNode) {
-			const { nodeId, side, startClientX, origX, origWidth } = this.resizeNode;
-			const dx = (evt.clientX - startClientX) / this.view.scale;
-			const grow = side === "R" ? dx : -dx;
-			const newWidth = Math.max(SvgRenderer.MIN_RESIZE_WIDTH, origWidth + grow);
-			const moved = Math.abs(dx) > 3;
-			this.resizeNode = null;
-			if (moved) {
-				this.onManualWidth?.(nodeId, newWidth);
-			} else {
-				// Not a real drag — restore the live-preview nudge, if any.
-				const dom = this.nodeEls.get(nodeId);
-				if (dom) {
-					dom.rect.setAttribute("width", String(origWidth));
-					dom.text.setAttribute("x", String(origWidth / 2));
-					dom.resizeHandle.setAttribute("x", String(side === "L" ? -3 : origWidth - 3));
-					if (side === "L") dom.g.setAttribute("transform", `translate(${origX}, ${this.lastLayout.get(nodeId)?.y ?? 0})`);
-				}
+	private movePreview(g: Extract<Gesture,{kind:"move"}>): void {
+		const x = g.clientX!, y = g.clientY!;
+		const dx = (x-g.x+g.tx-this.view.tx)/g.scale;
+		const dy = (y-g.y+g.ty-this.view.ty)/g.scale;
+		this.ghost?.setAttribute("transform","translate("+dx+","+dy+")");
+		const drop = this.dropAt(x,y,g.node);
+		this.setDropTarget(drop?.id ?? null,drop?.position ?? null);
+		const box = this.svg.getBoundingClientRect();
+		if (!box.width || !box.height || x < box.left || x > box.right || y < box.top || y > box.bottom) return;
+		const speed = (a:number,b:number) => Math.max(0,36-a)/3 - Math.max(0,36-b)/3;
+		const vx = speed(x-box.left,box.right-x), vy = speed(y-box.top,box.bottom-y);
+		if ((vx || vy) && this.frame === null) this.frame = requestAnimationFrame(() => {
+			this.frame = null;
+			if (this.gesture !== g || g.clientX !== x || g.clientY !== y) {
+				if (this.gesture === g) this.movePreview(g);
+				return;
 			}
-			return;
-		}
-		if (this.dragNode) {
-			const { nodeId, manual, startClientX, startClientY, origX, origY } = this.dragNode;
-			const dx = (evt.clientX - startClientX) / this.view.scale;
-			const dy = (evt.clientY - startClientY) / this.view.scale;
-			const moved = Math.abs(evt.clientX - startClientX) > 3 || Math.abs(evt.clientY - startClientY) > 3;
-			this.dragNode = null;
+			this.view.tx += vx;
+			this.view.ty += vy;
+			this.viewportG.setAttribute("transform","translate("+this.view.tx+","+this.view.ty+") scale("+g.scale+")");
+			this.recull();
+			this.movePreview(g);
+		});
+	}
 
-			if (moved && manual) {
-				this.onManualMove?.(nodeId, { x: origX + dx, y: origY + dy });
-			} else if (moved) {
-				const targetId = this.findNodeUnderPoint(evt.clientX, evt.clientY, nodeId);
-				const position = targetId ? this.computeDropPosition(targetId, evt.clientY) : null;
-				this.setDropTarget(null, null);
-				if (targetId && position) this.onReorder?.(nodeId, targetId, position);
-			} else {
-				// Not a real drag (just a click that happened to fire pointerdown
-				// on a node) — restore the DOM transform in case a manual-drag
-				// preview nudged it before the movement threshold was reached.
-				const dom = this.nodeEls.get(nodeId);
-				dom?.g.setAttribute("transform", `translate(${origX}, ${origY})`);
-			}
-			return;
+	private endGesture(): void {
+		const g = this.gesture;
+		if (!g) return;
+		this.gesture = null;
+		if (this.frame !== null) cancelAnimationFrame(this.frame);
+		this.frame = null;
+		this.ghost?.remove();
+		this.ghost = undefined;
+		this.setDropTarget(null,null);
+		this.svg.classList.remove("mm-gesturing", "mm-resizing");
+		if (g.moved || g.kind === "resize") {
+			this.suppressClick = true;
+			this.lastClickNodeId = null;
 		}
-		if (this.dragging) {
-			this.suppressNextBackgroundClick = Math.abs(evt.clientX - this.panStartX) > 3 || Math.abs(evt.clientY - this.panStartY) > 3;
+		if (this.svg.hasPointerCapture?.(g.pointer)) this.svg.releasePointerCapture(g.pointer);
+	}
+
+	cancelGesture = (): void => {
+		const g = this.gesture;
+		this.endGesture();
+		if (g?.kind === "resize" && g.moved) this.previewWidth?.(g.node.id);
+		if (g && g.kind !== "resize" && g.moved) {
+			this.view.tx = g.tx;
+			this.view.ty = g.ty;
+			this.scheduleApplyViewport();
 		}
-		this.dragging = false;
 	};
 
-	/** Real hit-testing via the DOM (addendum §4.5 allows spatial-index or cheap bounding-box checks; elementsFromPoint is the cheap option here since node counts stay in the low thousands). */
-	private findNodeUnderPoint(clientX: number, clientY: number, excludeId: string): string | null {
-		const stack: Element[] = typeof document.elementsFromPoint === "function" ? document.elementsFromPoint(clientX, clientY) : [];
-		for (const el of stack) {
-			const nodeG = el.closest(".mm-node") as SVGGElement | null;
-			const id = nodeG?.dataset.nodeId;
-			if (id && id !== excludeId) return id;
+	private onCancel = (e: PointerEvent) => {
+		if (this.gesture?.pointer === e.pointerId) this.cancelGesture();
+	};
+
+	private escape = (e:KeyboardEvent) => {
+		if (e.key !== "Escape" || !this.gesture) return;
+		e.preventDefault();
+		e.stopPropagation();
+		this.cancelGesture();
+	};
+
+	private onPointerUp = (e: PointerEvent): void => {
+		const g = this.gesture;
+		if (!g || g.pointer !== e.pointerId) return;
+		const dx = Math.abs(e.clientX-g.x), dy = Math.abs(e.clientY-g.y);
+		const moved = Math.max(dx,g.kind === "resize" ? 0 : dy) > 3;
+		const bounds = this.svg.getBoundingClientRect();
+		if (bounds.width && (e.clientX < bounds.left || e.clientX > bounds.right || e.clientY < bounds.top || e.clientY > bounds.bottom)) {
+			this.cancelGesture();
+			return;
 		}
-		return null;
+		g.moved ||= moved;
+		this.endGesture();
+		if (g.kind === "resize") {
+			const w = this.widthAt(g,e.clientX);
+			if (moved && w !== g.width && w !== g.node.manualWidth && this.onManualWidth) this.onManualWidth(g.node.id,w);
+			else if (g.moved) this.previewWidth?.(g.node.id);
+		} else if (g.kind === "move" && moved) {
+			const drop = this.dropAt(e.clientX,e.clientY,g.node);
+			if (drop) this.onReorder?.(g.node.id,drop.id,drop.position);
+		}
+	};
+
+	/** The central half nests. The two ends and the gap between siblings reorder. */
+	private dropAt(x:number,y:number,source:MindNode): {id:string;position:DropPosition} | null {
+		const valid = (id:string) => {
+			let n = this.lastModel?.byId.get(id);
+			if (!n) return false;
+			while (n) {
+				if (n === source) return false;
+				n = n.parent ?? undefined;
+			}
+			return true;
+		};
+		for (const hit of document.elementsFromPoint?.(x,y) ?? []) {
+			const id = hit.closest<SVGGElement>(".mm-node")?.dataset.nodeId;
+			if (!id) continue;
+			if (!valid(id)) return null;
+			const rect = this.nodeEls.get(id)?.rect.getBoundingClientRect();
+			if (!rect || !rect.height || !this.lastModel?.byId.get(id)?.parent) return {id,position:"inside"};
+			const f = this.down ? (x-rect.left)/rect.width : (y-rect.top)/rect.height;
+			return {id,position:f<.25?"before":f>.75?"after":"inside"};
+		}
+		const box = this.svg.getBoundingClientRect();
+		if (!box.width || x<box.left || x>box.right || y<box.top || y>box.bottom) return null;
+		const wx = (x-box.left-this.view.tx)/this.view.scale;
+		const wy = (y-box.top-this.view.ty)/this.view.scale;
+		let best: {id:string;position:DropPosition} | null = null;
+		let distance = this.down ? 12 : 6;
+		for (const [id,b] of this.lastLayout) {
+			if (!this.lastModel?.byId.get(id)?.parent) continue;
+			if (this.down ? wy<b.y || wy>b.y+b.h : wx<b.x || wx>b.x+b.w) continue;
+			const start = this.down ? wx-b.x : wy-b.y;
+			const end = start-(this.down?b.w:b.h);
+			const d = Math.min(Math.abs(start),Math.abs(end));
+			if (d>distance || !valid(id)) continue;
+			distance = d;
+			best = {id,position:Math.abs(start)<Math.abs(end)?"before":"after"};
+		}
+		return best;
 	}
 
-	/**
-	 * Splits the target node's box into three horizontal bands so a plain
-	 * drag can distinguish "nest into" (middle half) from "reorder as
-	 * sibling before/after" (top/bottom quarters) — the same three-way split
-	 * most outliner UIs use (VS Code's explorer, Notion, etc). Falls back to
-	 * `"inside"` when the target is the root (nothing to be a sibling of) or
-	 * its box can't be measured (e.g. jsdom in tests, where
-	 * `getBoundingClientRect` reports zero height).
-	 */
-	private computeDropPosition(targetId: string, clientY: number): DropPosition {
-		const target = this.lastModel?.byId.get(targetId);
-		if (!target?.parent) return "inside";
-		const rect = this.nodeEls.get(targetId)?.rect.getBoundingClientRect();
-		if (!rect || rect.height <= 0) return "inside";
-		const frac = (clientY - rect.top) / rect.height;
-		if (frac < 0.25) return "before";
-		if (frac > 0.75) return "after";
-		return "inside";
-	}
 
 	private setDropTarget(nodeId: string | null, position: DropPosition | null): void {
 		if (this.dropTargetId === nodeId && this.dropPosition === position) return;
@@ -1457,6 +1451,13 @@ export class SvgRenderer {
 		this.dropIndicator.setAttribute("x2", String(layout.x + layout.w));
 		this.dropIndicator.setAttribute("y1", String(y));
 		this.dropIndicator.setAttribute("y2", String(y));
+		if (this.down) {
+			const x = this.dropPosition === "before" ? layout.x : layout.x + layout.w;
+			this.dropIndicator.setAttribute("x1",String(x));
+			this.dropIndicator.setAttribute("x2",String(x));
+			this.dropIndicator.setAttribute("y1",String(layout.y));
+			this.dropIndicator.setAttribute("y2",String(layout.y+layout.h));
+		}
 		this.dropIndicator.style.display = "";
 	}
 
@@ -1469,6 +1470,7 @@ export class SvgRenderer {
 	 */
 	private onWheel = (evt: WheelEvent): void => {
 		evt.preventDefault();
+		if (this.gesture) return;
 		if (evt.ctrlKey) {
 			const rect = this.svg.getBoundingClientRect();
 			const mx = evt.clientX - rect.left;
@@ -1521,6 +1523,10 @@ export class SvgRenderer {
 	}
 
 	private onClick = (evt: MouseEvent): void => {
+		if (this.suppressClick) {
+			this.suppressClick = false;
+			return;
+		}
 		const target = this.resolveClickOrigin(evt);
 		if (!target) {
 			this.lastClickNodeId = null;
@@ -1569,8 +1575,7 @@ export class SvgRenderer {
 		const nodeId = nodeG?.dataset.nodeId;
 		if (!nodeId) {
 			this.lastClickNodeId = null;
-			if (this.suppressNextBackgroundClick) this.suppressNextBackgroundClick = false;
-			else this.onBackgroundClick?.();
+			this.onBackgroundClick?.();
 			return;
 		}
 

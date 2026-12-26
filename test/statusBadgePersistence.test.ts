@@ -11,7 +11,7 @@ describe("status badge persistence (end-to-end, plans/09)", () => {
 
 		branch.statusBadge = "done";
 		ensurePersistentIds(model.root, model.byId, () => "abc123");
-		expect(branch.id).toBe("abc123");
+		expect(branch.blockId).toBe("abc123");
 
 		const md = serializeMindMap(model);
 		expect(md).toContain("## Branch A ^abc123");
@@ -27,7 +27,7 @@ describe("status badge persistence (end-to-end, plans/09)", () => {
 	it("removes the block id and frontmatter entry once a status badge is cleared", () => {
 		const model = parseMindMap(["# Root", "## Branch A ^abc123"].join("\n"), "fallback");
 		const branch = model.root.children[0];
-		expect(branch.id).toBe("abc123");
+		expect(branch.blockId).toBe("abc123");
 		expect(branch.statusBadge).toBeUndefined();
 
 		branch.statusBadge = "red-flag";

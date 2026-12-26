@@ -748,3 +748,16 @@ body {
 .studio .modes:last-child svg {width:42px;height:32px;stroke-width:1.25}
 .studio input {accent-color:#3265ff;width:min(120px,calc(100vw - 250px));height:4px}
 @media(max-height:360px){.studio .top{display:none}.studio .menu{bottom:8px}}
+
+.mm-svg.mm-gesturing .mm-node { transition: none }
+.mm-svg .mm-ghost, .mm-svg .mm-ghost * { pointer-events: none !important }
+.mm-ghost { opacity: .78 }
+.mm-svg .mm-ghost .mm-node .mm-node-rect { fill: #edf3ff; stroke: #9bb8ff }
+.mm-ghost .mm-resize-handle, .mm-ghost .mm-fold-badge { display: none }
+.mm-svg .mm-drop-indicator { stroke: #245aff; stroke-width: 3; vector-effect: non-scaling-stroke }
+.mm-svg .mm-node.mm-drop-target .mm-node-rect { fill: #dbe7ff; stroke: #2359ff }
+.mm-svg .mm-node.mm-node-root.mm-drop-target .mm-node-rect { fill: #103dba }
+.mm-svg .mm-resize-handle { fill: #3165ff; rx: 3px }
+.mm-node { cursor: grab }
+.mm-gesturing { cursor: grabbing }
+.mm-svg.mm-resizing, .mm-svg.mm-resizing * { cursor: ew-resize }

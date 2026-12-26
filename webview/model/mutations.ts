@@ -105,22 +105,6 @@ export function setStatusBadge(model: MindMapModel, nodeId: string, badge: strin
 	model.version += 1;
 }
 
-/** Pins a node to an absolute position, excluding it from auto-balance layout (R12). */
-export function setManualPosition(model: MindMapModel, nodeId: string, pos: { x: number; y: number }): void {
-	const node = model.byId.get(nodeId);
-	if (!node) throw new Error(`setManualPosition: unknown node id ${nodeId}`);
-	node.manualPos = pos;
-	model.version += 1;
-}
-
-/** Releases a node's manual pin so it rejoins auto-balance layout. */
-export function clearManualPosition(model: MindMapModel, nodeId: string): void {
-	const node = model.byId.get(nodeId);
-	if (!node) throw new Error(`clearManualPosition: unknown node id ${nodeId}`);
-	node.manualPos = undefined;
-	model.version += 1;
-}
-
 /** Pins a node's wrap width to a drag-resized value, overriding the default character-count wrap width. */
 export function setManualWidth(model: MindMapModel, nodeId: string, width: number): void {
 	const node = model.byId.get(nodeId);
@@ -183,7 +167,7 @@ export function moveNode(model: MindMapModel, nodeId: string, newParentId: strin
  * Deep-clones a node and its subtree with brand-new ids throughout, so the
  * clone can coexist with the original in the same model (copy/paste, R-copy).
  * Detached (`parent: null`) — caller inserts it with `insertSubtree`.
- * Drops `manualPos`/`branchSide`: those are meaningful only at the original's
+ * Drops `branchSide`: those are meaningful only at the original's
  * specific position in the tree and would misplace/overlap once pasted
  * elsewhere. Also drops `colorKey` (F1): it's only meaningful on a direct
  * child of root, and the clone's eventual position (root-level vs. nested
@@ -245,13 +229,12 @@ export function insertSubtree(model: MindMapModel, parentId: string, subtreeRoot
 }
 
 /**
- * Clears every manual position pin and every sticky branch-side assignment
+ * Clears every sticky branch-side assignment
  * in the whole tree, so the next layout recomputes a fresh optimal
  * balance from scratch — the "Rebalance" command (plan §9.3).
  */
 export function rebalanceAll(model: MindMapModel): void {
 	const walk = (node: MindNode) => {
-		node.manualPos = undefined;
 		node.branchSide = undefined;
 		node.children.forEach(walk);
 	};

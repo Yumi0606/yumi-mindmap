@@ -1,3 +1,9 @@
+## Mind Map Studio 0.2.0
+
+- 拖动分支调整层级与顺序，取消自由定位。编辑旧文档时移除旧版 pos 数据。
+- 调整宽度时实时换行和重排，松手固定宽度，右键恢复自动宽度。
+- 修复首次设置宽度后的撤销和重做。按 Esc、失去捕获或在画布外松手可取消预览。
+
 # Changelog
 
 All notable changes to the Mind Map View extension. This covers milestones

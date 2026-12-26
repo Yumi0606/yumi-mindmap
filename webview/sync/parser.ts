@@ -24,6 +24,7 @@ function createNode(rawText: string, parent: MindNode | null, depth: number): Mi
 	const { text, id } = stripBlockId(rawText);
 	return {
 		id: id ?? createId(),
+		blockId: id ?? undefined,
 		text,
 		children: [],
 		parent,
@@ -93,7 +94,9 @@ export function parseMindMap(source: string, fallbackTitle: string): MindMapMode
 				firstHeadingSeen = true;
 				hasExplicitRootHeading = true;
 				flushPendingContent(root);
-				root.text = stripBlockId(text).text;
+				const title = stripBlockId(text);
+				root.text = title.text;
+				if (title.id) root.id = root.blockId = title.id;
 				continue;
 			}
 			firstHeadingSeen = true;

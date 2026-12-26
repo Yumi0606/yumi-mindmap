@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMindMap } from "../webview/sync/parser";
-import { moveNode, rebalanceAll, setManualPosition } from "../webview/model/mutations";
+import { moveNode, rebalanceAll } from "../webview/model/mutations";
 import { Controller } from "../webview/controller/Controller";
 
 function makeModel(md = "# Root\n## A\n- a1\n## B\n- b1\n") {
@@ -60,40 +60,18 @@ describe("moveNode", () => {
 });
 
 describe("rebalanceAll", () => {
-	it("clears manual positions and branch sides on every node", () => {
+	it("clears branch sides on every node", () => {
 		const model = makeModel();
 		const a = model.root.children[0];
 		const a1 = a.children[0];
 		a.branchSide = "L";
-		a1.manualPos = { x: 10, y: 10 };
 
 		rebalanceAll(model);
 		expect(a.branchSide).toBeUndefined();
-		expect(a1.manualPos).toBeUndefined();
 	});
 });
 
-describe("Controller manual position / move / rebalance", () => {
-	it("setManualPosition is undoable, restoring 'no pin' if there wasn't one before", () => {
-		const controller = new Controller(makeModel());
-		const a = controller.model.root.children[0];
-		controller.setManualPosition(a.id, { x: 100, y: 200 });
-		expect(a.manualPos).toEqual({ x: 100, y: 200 });
-		controller.undo();
-		expect(a.manualPos).toBeUndefined();
-		controller.redo();
-		expect(a.manualPos).toEqual({ x: 100, y: 200 });
-	});
-
-	it("setManualPosition undo restores the previous pin, not just clears it", () => {
-		const controller = new Controller(makeModel());
-		const a = controller.model.root.children[0];
-		controller.setManualPosition(a.id, { x: 1, y: 1 });
-		controller.setManualPosition(a.id, { x: 2, y: 2 });
-		controller.undo();
-		expect(a.manualPos).toEqual({ x: 1, y: 1 });
-	});
-
+describe("Controller move / rebalance", () => {
 	it("setManualWidth is undoable, restoring 'no pin' if there wasn't one before", () => {
 		const controller = new Controller(makeModel());
 		const a = controller.model.root.children[0];
@@ -191,19 +169,16 @@ describe("Controller manual position / move / rebalance", () => {
 		});
 	});
 
-	it("rebalance clears pins/sides and is undoable", () => {
+	it("rebalance clears sides and is undoable", () => {
 		const controller = new Controller(makeModel());
 		const a = controller.model.root.children[0];
 		const a1 = a.children[0];
 		a.branchSide = "R";
-		a1.manualPos = { x: 5, y: 5 };
 
 		controller.rebalance();
 		expect(a.branchSide).toBeUndefined();
-		expect(a1.manualPos).toBeUndefined();
 
 		controller.undo();
 		expect(a.branchSide).toBe("R");
-		expect(a1.manualPos).toEqual({ x: 5, y: 5 });
 	});
 });

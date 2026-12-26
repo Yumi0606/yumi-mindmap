@@ -2,7 +2,6 @@ import { MindNode } from "../model/types";
 
 export interface NodeMeta {
 	folded?: boolean;
-	pos?: [number, number];
 	width?: number;
 	/** Durable twin of `MindNode.externalRelationTarget` — see that field's doc comment (model/types.ts) for why a cross-doc relation target needs frontmatter persistence instead of a recomputed-on-parse flag like `isRelationTarget`. */
 	externalRef?: boolean;
@@ -15,12 +14,12 @@ export interface MindmapFrontmatterData {
 }
 
 function hasMeta(meta: NodeMeta): boolean {
-	return meta.folded === true || meta.pos !== undefined || meta.width !== undefined || meta.externalRef === true || meta.badge !== undefined;
+	return meta.folded === true || meta.width !== undefined || meta.externalRef === true || meta.badge !== undefined;
 }
 
 /**
  * True if a node currently has metadata worth persisting: R13 fold state,
- * R12 manual position, drag-resized width, or one of two relation-target
+ * drag-resized width, or one of two relation-target
  * cases that otherwise have no fold/pos/width of their own (so
  * `collectMeta`'s frontmatter entry for them would be empty and get
  * filtered out by `hasMeta` — only the plain ` ^blockid` line suffix,
@@ -45,7 +44,6 @@ function hasMeta(meta: NodeMeta): boolean {
 export function nodeHasPersistableMeta(node: MindNode): boolean {
 	return (
 		node.folded === true ||
-		node.manualPos !== undefined ||
 		node.manualWidth !== undefined ||
 		node.isRelationTarget === true ||
 		node.externalRelationTarget === true ||
@@ -64,61 +62,43 @@ export function isSyntheticId(id: string): boolean {
  * deterministic output instead of `Math.random()`.
  */
 export function defaultMintBlockId(): string {
-	return Math.random().toString(36).slice(2, 8);
+	return "m" + Math.random().toString(36).slice(2, 10);
 }
 
-/**
- * Gives every node that needs persisted metadata a stable, non-synthetic
- * id (mutates `node.id` and re-indexes `byId`). Plan §7.2: "block ids are
- * appended to lines only when a node actually has metadata" — nodes
- * without metadata keep whatever id they have (synthetic ids are fine;
- * they're never written to the file).
- */
-export function ensurePersistentIds(root: MindNode, byId: Map<string, MindNode>, mintBlockId: () => string = defaultMintBlockId): void {
+/** Runtime ids key the DOM, selection and undo operations. Mint only the Markdown suffix. */
+export function ensurePersistentIds(root: MindNode, byId: Map<string, MindNode>, mint = defaultMintBlockId): void {
+	const used = new Set(byId.keys());
+	for (const n of byId.values()) if (n.blockId) used.add(n.blockId);
 	const walk = (node: MindNode) => {
-		if (nodeHasPersistableMeta(node) && isSyntheticId(node.id)) {
-			const oldId = node.id;
-			let newId = mintBlockId();
-			while (byId.has(newId)) newId = mintBlockId();
-			byId.delete(oldId);
-			node.id = newId;
-			byId.set(newId, node);
+		if (!node.blockId && nodeHasPersistableMeta(node) && isSyntheticId(node.id)) {
+			let id = mint();
+			while (used.has(id)) id = mint();
+			node.blockId = id;
+			used.add(id);
 		}
-		for (const child of node.children) walk(child);
+		node.children.forEach(walk);
 	};
 	walk(root);
 }
 
-/**
- * Forces `node` to have a persistent (non-synthetic) id *right now*, rather
- * than waiting for the next `ensurePersistentIds` pass — used when
- * authoring a same-doc relation (R1a item 6, `MindMapView.openLinkEditor`):
- * the link text about to be written (`[[#^id]]`) must embed a stable id
- * immediately. `ensurePersistentIds` only upgrades a synthetic id once it
- * can see the node has persistable metadata (`isRelationTarget`), and at
- * authoring time that flag isn't set yet — the link doesn't exist in any
- * node's text until *after* this call's caller builds it. Minting here
- * first, then embedding the final id in the link text, means a synthetic
- * id is never written into markdown in the first place, so there's nothing
- * for a later `ensurePersistentIds` pass to change out from under the
- * reference. No-op (returns the existing id) if the node already has a
- * persistent one.
- */
-export function forcePersistentId(node: MindNode, byId: Map<string, MindNode>, mintBlockId: () => string = defaultMintBlockId): string {
+export function forcePersistentId(node: MindNode, byId: Map<string, MindNode>, mint = defaultMintBlockId): string {
+	if (node.blockId) return node.blockId;
 	if (!isSyntheticId(node.id)) return node.id;
-	const oldId = node.id;
-	let newId = mintBlockId();
-	while (byId.has(newId)) newId = mintBlockId();
-	byId.delete(oldId);
-	node.id = newId;
-	byId.set(newId, node);
-	return newId;
+	let id = mint();
+	while (findByBlockId(byId, id)) id = mint();
+	return node.blockId = id;
+}
+
+export function findByBlockId(byId: Map<string, MindNode>, id: string): MindNode | undefined {
+	const direct = byId.get(id);
+	if (direct) return direct;
+	for (const node of byId.values()) if (node.blockId === id) return node;
+	return undefined;
 }
 
 const MINDMAP_LINE_RE = /^mindmap:\s*$/;
 const NODES_LINE_RE = /^ {2}nodes:\s*$/;
 const NODE_ENTRY_RE = /^ {4}\^([A-Za-z0-9_-]+):\s*\{([^}]*)\}\s*$/;
-const POS_RE = /\bpos:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]/;
 const WIDTH_RE = /\bwidth:\s*(-?\d+(?:\.\d+)?)/;
 const EXTERNAL_REF_RE = /\bexternalRef:\s*true\b/;
 const BADGE_RE = /\bbadge:\s*([A-Za-z0-9_-]+)\b/;
@@ -157,10 +137,8 @@ export function extractMindmapData(frontmatterRaw: string | null): MindmapFrontm
 				const [, id, body] = m;
 				const meta: NodeMeta = {};
 				if (/\bfolded:\s*true\b/.test(body)) meta.folded = true;
-				const posMatch = POS_RE.exec(body);
-				if (posMatch) meta.pos = [parseFloat(posMatch[1]), parseFloat(posMatch[2])];
 				const widthMatch = WIDTH_RE.exec(body);
-				if (widthMatch) meta.width = parseFloat(widthMatch[1]);
+				if (widthMatch && Number.isFinite(+widthMatch[1]) && +widthMatch[1] > 0) meta.width = +widthMatch[1];
 				if (EXTERNAL_REF_RE.test(body)) meta.externalRef = true;
 				const badgeMatch = BADGE_RE.exec(body);
 				if (badgeMatch) meta.badge = badgeMatch[1];
@@ -177,7 +155,6 @@ export function applyMindmapDataToTree(byId: Map<string, MindNode>, data: Mindma
 		const node = byId.get(id);
 		if (!node) continue;
 		if (meta.folded) node.folded = true;
-		if (meta.pos) node.manualPos = { x: meta.pos[0], y: meta.pos[1] };
 		if (meta.width !== undefined) node.manualWidth = meta.width;
 		if (meta.externalRef) node.externalRelationTarget = true;
 		if (meta.badge !== undefined) node.statusBadge = meta.badge;
@@ -199,7 +176,6 @@ export function applyMindmapData(existingFrontmatterRaw: string | null, data: Mi
 		for (const [id, meta] of entries) {
 			const parts: string[] = [];
 			if (meta.folded) parts.push("folded: true");
-			if (meta.pos) parts.push(`pos: [${meta.pos[0]}, ${meta.pos[1]}]`);
 			if (meta.width !== undefined) parts.push(`width: ${meta.width}`);
 			if (meta.externalRef) parts.push("externalRef: true");
 			if (meta.badge !== undefined) parts.push(`badge: ${meta.badge}`);

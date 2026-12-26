@@ -82,7 +82,7 @@ export interface NodeBox {
 /**
  * Wraps `text` to fit within `manualWidth` (if the node's been drag-resized
  * — already a real px value, not scaled further) or the depth-scaled
- * default ceiling, and derives the box size from the wrapped lines: width
+ * default ceiling, and derives the box size from the wrapped lines: automatic width
  * shrinks to the longest actual line (never wider than the wrap ceiling),
  * height grows by the depth-scaled `lineHeight` per line beyond the first.
  * If `text` has an image embed (R-image-display), a fixed-size thumbnail
@@ -101,9 +101,9 @@ export function computeNodeBox(text: string, cfg: NodeBoxConfig, depth: number, 
 
 	const maxWidthPx = manualWidth ?? defaultWrapWidthForDepth(depth, cfg);
 	const maxCharsPerLine = Math.max(1, Math.floor((maxWidthPx - paddingX) / charWidth));
-	const lines = wrapText(text, maxCharsPerLine);
+	const lines = wrapText(text, maxCharsPerLine, manualWidth !== undefined);
 	const longestChars = Math.max(1, ...lines.map(lineLength));
-	const textW = Math.min(maxWidthPx, Math.max(minNodeWidth, longestChars * charWidth + paddingX));
+	const textW = manualWidth ?? Math.min(maxWidthPx, Math.max(minNodeWidth, longestChars * charWidth + paddingX));
 	const textH = lines.length <= 1 ? nodeHeight : nodeHeight + (lines.length - 1) * lineHeight;
 
 	const embed = getImageEmbed(text);
@@ -133,13 +133,13 @@ export function estimateNodeWidth(text: string, cfg: NodeBoxConfig, depth: numbe
  * change depth) actually changes; otherwise reused across calls within
  * *and* across layout passes.
  */
-const boxCache = new WeakMap<MindNode, { text: string; manualWidth: number | undefined; depth: number; box: NodeBox }>();
+const boxCache = new WeakMap<MindNode, { cfg: LayoutConfig; text: string; manualWidth: number | undefined; depth: number; box: NodeBox }>();
 
 function nodeBoxFor(node: MindNode, cfg: LayoutConfig): NodeBox {
 	const cached = boxCache.get(node);
-	if (cached && cached.text === node.text && cached.manualWidth === node.manualWidth && cached.depth === node.depth) return cached.box;
+	if (cached && cached.cfg === cfg && cached.text === node.text && cached.manualWidth === node.manualWidth && cached.depth === node.depth) return cached.box;
 	const box = computeNodeBox(node.text, cfg, node.depth, node.manualWidth);
-	boxCache.set(node, { text: node.text, manualWidth: node.manualWidth, depth: node.depth, box });
+	boxCache.set(node, { cfg, text: node.text, manualWidth: node.manualWidth, depth: node.depth, box });
 	return box;
 }
 
@@ -182,22 +182,7 @@ function partitionChildren(children: MindNode[]): { left: MindNode[]; right: Min
 	};
 }
 
-/**
- * Lays out a pre-filtered (auto-only, i.e. no `manualPos`) list of siblings
- * by wrapping them under a zero-sized virtual root anchored at
- * (anchorX, anchorY), running flextree once, then writing absolute x/y
- * back onto each real node — mirrored (x negated relative to the anchor)
- * for the left side.
- *
- * Manually-positioned nodes (R12) are invisible to this flextree call
- * (the `children` accessor filters them out at every level, so they don't
- * consume layout space or get an auto position) — after the auto region
- * is positioned, any manually-positioned direct child found on one of
- * *those* nodes gets its own independent recursive sub-layout anchored at
- * its pin (`layoutManualNode`). The anchor node's own direct manual
- * children are the caller's responsibility (see `computeLayout` and
- * `layoutManualNode` for the two anchor cases: root, and a manual node).
- */
+/** Layout one side of the root, excluding folded descendants. */
 function layoutSide(autoChildren: MindNode[], cfg: LayoutConfig, side: "L" | "R", anchorX: number, anchorY: number, anchorDepthExtent: number): void {
 	if (autoChildren.length === 0) return;
 
@@ -215,15 +200,7 @@ function layoutSide(autoChildren: MindNode[], cfg: LayoutConfig, side: "L" | "R"
 		children: (node) => {
 			if (node === virtualRoot) return node.children.length ? node.children : null;
 			if (node.folded || node.children.length === 0) return null;
-			// flextree's internal accessors get called multiple times per node
-			// (verified empirically — see DECISIONS.md), so avoid allocating a
-			// filtered array on every call in the common case (no manual
-			// children at all): reuse the original array unless it's actually
-			// needed.
-			const hasManual = node.children.some((c) => c.manualPos);
-			if (!hasManual) return node.children;
-			const kids = node.children.filter((c) => !c.manualPos);
-			return kids.length ? kids : null;
+			return node.children;
 		},
 		// The virtual root's breadth extent (first component) must be 0 so it
 		// doesn't consume vertical space among the top-level children — but
@@ -271,58 +248,15 @@ function layoutSide(autoChildren: MindNode[], cfg: LayoutConfig, side: "L" | "R"
 		node.layout = { x, y: n.x - box.h / 2 + anchorY, w, h: box.h, side };
 	});
 
-	// Manually-positioned nodes nested anywhere within this auto-laid-out
-	// region: found via each auto node's *raw* children list (the flextree
-	// children accessor above already excluded them from positioning).
-	laidOut.each((n) => {
-		if (n.data === virtualRoot) return;
-		const node = n.data;
-		if (node.folded) return;
-		for (const child of node.children) {
-			if (child.manualPos) layoutManualNode(child, cfg, node.layout!.x);
-		}
-	});
 }
 
-/**
- * Positions a manually-pinned node at its stored coordinates (R12), then
- * recursively lays out its own subtree anchored there — auto children via
- * a fresh `layoutSide` call, further manual children via recursion. Side
- * (used only for edge-anchor direction, R11) is inferred from which side
- * of its parent the pin actually landed on, so the branch draws correctly
- * regardless of where the user dropped it.
- */
-function layoutManualNode(node: MindNode, cfg: LayoutConfig, parentX: number): void {
-	const pos = node.manualPos!;
-	const side: "L" | "R" = pos.x < parentX ? "L" : "R";
-	const box = nodeBoxFor(node, cfg);
-	node.layout = { x: pos.x, y: pos.y, w: box.w, h: box.h, side };
-
-	if (node.folded) return;
-	const autoKids = node.children.filter((c) => !c.manualPos);
-	layoutSide(autoKids, cfg, side, pos.x, pos.y, box.w + cfg.levelGap);
-	for (const child of node.children) {
-		if (child.manualPos) layoutManualNode(child, cfg, pos.x);
-	}
-}
-
-/**
- * Tidy-tree layout via d3-flextree — O(n) per full pass over auto-managed
- * nodes (manually-positioned subtrees are O(their own size), computed
- * independently). Writes x/y/w/h/side onto each visible node's `layout`
- * field. Default mode balances first-level auto branches left/right of the
- * root by subtree weight (R11); `right-only`/`left-only` skip the split.
- *
- * Folded nodes' children are excluded entirely, so layout cost is
- * proportional to *visible* nodes (R13), not the full tree.
- */
 export function computeLayout(root: MindNode, cfg: LayoutConfig = DEFAULT_LAYOUT_CONFIG): void {
 	const rootBox = nodeBoxFor(root, cfg);
 	root.layout = { x: 0, y: 0, w: rootBox.w, h: rootBox.h, side: "R" };
 	if (root.folded) return;
 
 	const rootDepthExtent = rootBox.w + cfg.levelGap;
-	const autoChildren = root.children.filter((c) => !c.manualPos);
+	const autoChildren = root.children;
 
 	if (cfg.mode === "down") {
 		const tree = flextree<MindNode>({
@@ -344,11 +278,8 @@ export function computeLayout(root: MindNode, cfg: LayoutConfig = DEFAULT_LAYOUT
 		layoutSide(autoChildren, cfg, "L", rootBox.w, rootBox.h/2, rootDepthExtent);
 	} else {
 		const { left, right } = partitionChildren(autoChildren);
-		layoutSide(left, cfg, "L", 0, 0, rootDepthExtent);
-		layoutSide(right, cfg, "R", 0, 0, rootDepthExtent);
+		layoutSide(left, cfg, "L", rootBox.w, rootBox.h/2, rootDepthExtent);
+		layoutSide(right, cfg, "R", 0, rootBox.h/2, rootDepthExtent);
 	}
 
-	for (const child of root.children) {
-		if (child.manualPos) layoutManualNode(child, cfg, 0);
-	}
 }

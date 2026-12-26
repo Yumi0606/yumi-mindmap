@@ -1,3 +1,4 @@
+import { findByBlockId } from "../sync/metadata";
 import { LinkKind, isUrlTarget, parseTextSegments } from "./links";
 import { MindMapModel, MindNode, ResolvedRelation } from "./types";
 
@@ -61,7 +62,7 @@ function classifyLink(link: RawLink, model: MindMapModel, node: MindNode, fileBa
 		const fragment = hashIdx === -1 ? "" : link.target.slice(hashIdx + 1);
 		if (isSameFileTarget(filePart, fileBasename)) {
 			if (fragment.startsWith("^")) {
-				const targetNode = model.byId.get(fragment.slice(1));
+				const targetNode = findByBlockId(model.byId, fragment.slice(1));
 				if (targetNode && targetNode !== node) {
 					return { kind: "same-doc", linkKind: link.kind, rawTarget: link.target, targetId: targetNode.id };
 				}

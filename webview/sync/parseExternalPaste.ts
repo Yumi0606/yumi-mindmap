@@ -54,7 +54,7 @@ function leafNode(text: string): MindNode {
 
 /** Detaches `node` (and its subtree) from whatever parser-internal parent it had, and mints a fresh id top to bottom — mirrors `cloneSubtree`'s id-minting for the same reason (the source id is meaningless/possibly colliding once pasted into a different document). */
 function mintFreshIds(node: MindNode): MindNode {
-	const fresh: MindNode = { ...node, id: createId(), parent: null, children: [] };
+	const fresh: MindNode = { ...node, id: createId(), blockId: undefined, parent: null, children: [] };
 	fresh.children = node.children.map((child) => {
 		const clone = mintFreshIds(child);
 		clone.parent = fresh;

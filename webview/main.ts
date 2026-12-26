@@ -3,7 +3,7 @@
 //
 // Per CLAUDE.md rule 7, the entire interaction loop lives here in the
 // webview: parse -> colors/sides -> layout -> SvgRenderer, keyboard
-// handling, inline editing, undo/redo, folding, manual positioning,
+// handling, inline editing, undo/redo, folding, structured reordering,
 // drag-reorder, links, search, context menu, multi-select clipboard, and
 // serialization. The extension host is only the persistence layer plus a
 // handful of platform actions (open a link, reveal a note section, swap
@@ -39,7 +39,7 @@ import { Controller, ControllerListener } from "./controller/Controller";
 import { assignMissingColors } from "./render/colors";
 import { assignMissingSides } from "./layout/sides";
 import { findEquivalentNode } from "./sync/reconcile";
-import { ensurePersistentIds, forcePersistentId, applyMindmapData } from "./sync/metadata";
+import { ensurePersistentIds, forcePersistentId, findByBlockId, applyMindmapData } from "./sync/metadata";
 import { InlineEditor } from "./ui/InlineEditor";
 import { SearchPanel } from "./ui/SearchPanel";
 import { LinkModal } from "./ui/LinkModal";
@@ -618,7 +618,7 @@ class MindMapApp implements ControllerListener {
 		};
 		const choices: [LayoutMode,string,string][] = [
 			["right-only","向右",fork],["left-only","向左","M21 12H3M16 12Q13 12 12 8T7 4H3M16 12Q13 12 12 16T7 20H3"],
-			["balanced","双侧","M2 5H5C10 5 8 19 13 19H22M2 19H5C10 19 8 5 13 5H22M2 12H22"],
+			["balanced","双侧","M2 5H5C9 5 8 12 12 12S15 5 19 5H22M2 19H5C9 19 8 12 12 12S15 19 19 19H22M2 12H22"],
 			["down","向下","M12 3V20M3 19V13Q3 9 7 9H17Q21 9 21 13V19M8 3H16"]
 		];
 		const layouts = choices.map(([mode,title,d])=>btn(modes,title,d,()=>{
@@ -677,6 +677,7 @@ class MindMapApp implements ControllerListener {
 		const activeRelations = resolveRelations(model, this.title);
 
 		this.controller = new Controller(model);
+		this.renderedVersion = model.version;
 		this.controller.addListener(this);
 		this.data = text;
 		this.lastWrittenText = text;
@@ -697,8 +698,20 @@ class MindMapApp implements ControllerListener {
 		this.renderer.setLinkClickHandler((kind, target) => this.openLink(kind, target));
 		this.renderer.setImageClickHandler((kind, target) => this.openImage(kind, target));
 		this.renderer.setImageResolver((node) => this.resolveImageUrl(node));
-		this.renderer.setManualMoveHandler((id, pos) => this.controller?.setManualPosition(id, pos));
 		this.renderer.setReorderHandler((id, targetId, position) => this.controller?.moveNode(id, targetId, position));
+		this.renderer.setWidthPreview((id, width) => {
+			const current = this.controller!.model;
+			const node = current.byId.get(id);
+			if (!node) return;
+			const original = node.manualWidth;
+			try {
+				node.manualWidth = width ?? original;
+				computeLayout(current.root, this.layoutConfig);
+				this.renderer!.refreshGeometry(current);
+			} finally {
+				node.manualWidth = original;
+			}
+		});
 		this.renderer.setManualWidthHandler((id, width) => this.controller?.setManualWidth(id, width));
 		this.renderer.down = this.layoutConfig.mode === "down";
 		this.renderer.curve = saved?.curve ?? false;
@@ -732,6 +745,7 @@ class MindMapApp implements ControllerListener {
 		this.contextMenu?.destroy();
 		this.contextMenu = null;
 
+		this.renderer.cancelGesture();
 		const oldModel = this.controller.model;
 		const oldSelectedId = this.controller.selectedId;
 		const newModel = parseMindMap(text, this.title);
@@ -756,6 +770,7 @@ class MindMapApp implements ControllerListener {
 		this.lastWrittenText = text;
 		this.controller.removeListener(this);
 		this.controller = new Controller(newModel);
+		this.renderedVersion = newModel.version;
 		this.controller.selectedId = newSelectedId;
 		this.controller.addListener(this);
 		this.renderer.mount(newModel, activeRelations);
@@ -767,8 +782,16 @@ class MindMapApp implements ControllerListener {
 	// --- ControllerListener ---
 
 	/** Selection and/or model changed: relayout, dirty-tracked re-render, re-serialize, schedule the debounced write-back. */
+	private renderedVersion = -1;
 	onChange(): void {
 		if (!this.controller || !this.renderer) return;
+		this.renderer.cancelGesture();
+		if (this.renderedVersion === this.controller.model.version) {
+			this.renderer.setSelection(this.controller.selectedIds, this.controller.selectedId);
+			this.persistState();
+			return;
+		}
+		this.renderedVersion = this.controller.model.version;
 		assignMissingColors(this.controller.model.root);
 		assignMissingSides(this.controller.model.root, this.layoutConfig);
 		computeLayout(this.controller.model.root, this.layoutConfig);
@@ -782,14 +805,7 @@ class MindMapApp implements ControllerListener {
 		// re-confirmed live by `bench:relations` now that this actually runs
 		// every onChange (see benchmarks.md).
 		const activeRelations = resolveRelations(this.controller.model, this.title);
-		// Deliberately reordered vs. the reference's onChange (which calls
-		// ensurePersistentIds *after* update()/setSelection()) — see
-		// `reconcilePersistentIds`'s own comment for why: doing it first
-		// keeps the renderer's DOM-identity keying and the controller's
-		// selection in sync with whatever id ensurePersistentIds just minted,
-		// instead of a stale id surviving until some later unrelated remount
-		// quietly "fixes" it.
-		this.reconcilePersistentIds();
+		ensurePersistentIds(this.controller.model.root, this.controller.model.byId);
 		this.renderer.update(this.controller.model, activeRelations);
 		this.renderer.setSelection(this.controller.selectedIds, this.controller.selectedId);
 		this.refreshTools();
@@ -868,48 +884,6 @@ class MindMapApp implements ControllerListener {
 			const anchor = primary ?? (this.controller.selectedId ? this.controller.model.byId.get(this.controller.selectedId) : undefined);
 			if (anchor?.layout) this.renderer.centerOnWorldPoint(anchor.layout.x + anchor.layout.w / 2, anchor.layout.y + anchor.layout.h / 2);
 		}
-	}
-
-	/**
-	 * `ensurePersistentIds` (ported, `sync/metadata.ts`) mints a fresh,
-	 * non-synthetic id for any node that just became "persistable" — the
-	 * *first* fold (R13), manual position (R12), or manual-width resize on a
-	 * node that until then had a plain synthetic id — and mutates
-	 * `node.id`/`model.byId` in place. That's fine for `Controller`'s own
-	 * mutation bookkeeping, but two other things key off a node's id string
-	 * and are **not** told about the rename: `SvgRenderer`'s internal DOM
-	 * maps (keyed by id — a stale key there just means one extra
-	 * create/destroy for that node on this render, not a bug) and
-	 * `Controller.selectedId`/`selectedIds` (a plain string/Set the
-	 * Controller never revisits). Left alone, a node that was selected right
-	 * when it first got persisted would keep answering to an id that
-	 * `byId` no longer has — invisible until the next interaction with that
-	 * exact node (e.g. clicking its own fold badge again to unfold) quietly
-	 * no-ops, since `Controller.toggleFold`/`setManualPosition`/etc. all
-	 * start with `model.byId.get(nodeId)` and bail out on a miss.
-	 *
-	 * Captures the actual `MindNode` object (not just its id string) for the
-	 * current selection *before* the rename, then re-reads `.id` off that
-	 * same object afterward — object identity survives the rename even
-	 * though the id string doesn't, so this is a correct fix regardless of
-	 * how many ids `ensurePersistentIds` minted this cycle. This mirrors a
-	 * real, reproducible bug (not a test artifact) that would affect the
-	 * reference Obsidian plugin identically, since its `onChange` orders
-	 * the same two calls the same (buggy) way — flagged in DECISIONS.md
-	 * rather than silently carried over, since "fold a node, then unfold it
-	 * again" is not an edge case.
-	 */
-	private reconcilePersistentIds(): void {
-		if (!this.controller) return;
-		const selectedNode = this.controller.selectedId ? this.controller.model.byId.get(this.controller.selectedId) : undefined;
-		const selectedNodes = Array.from(this.controller.selectedIds)
-			.map((id) => this.controller!.model.byId.get(id))
-			.filter((n): n is MindNode => !!n);
-
-		ensurePersistentIds(this.controller.model.root, this.controller.model.byId);
-
-		if (selectedNode) this.controller.selectedId = selectedNode.id;
-		this.controller.selectedIds = new Set(selectedNodes.map((n) => n.id));
 	}
 
 	onEditRequest(nodeId: string): void {
@@ -1001,7 +975,7 @@ class MindMapApp implements ControllerListener {
 		const hashIdx = target.indexOf("#");
 		const fragment = hashIdx === -1 ? "" : target.slice(hashIdx + 1);
 		if (!fragment.startsWith("^")) return null;
-		return this.controller.model.byId.get(fragment.slice(1)) ?? null;
+		return findByBlockId(this.controller.model.byId, fragment.slice(1)) ?? null;
 	}
 
 	private openImage(kind: LinkKind, target: string): void {
@@ -1266,6 +1240,9 @@ class MindMapApp implements ControllerListener {
 				onClick: () => this.controller?.toggleFold(nodeId),
 			},
 		];
+		if (node.manualWidth !== undefined) {
+			items.push({ label: "恢复自动宽度", onClick: () => this.controller?.setManualWidth(nodeId) });
+		}
 		items.push(...this.buildStatusMenuItems(node, true));
 		items.push(
 			{
@@ -1609,7 +1586,7 @@ class MindMapApp implements ControllerListener {
 	private focusNodeAtLine(line: number): void {
 		if (!this.controller) return;
 		const model = this.controller.model;
-		const nodesMeta: Record<string, { folded?: boolean; pos?: [number, number]; width?: number }> = {};
+		const nodesMeta: Record<string, { folded?: boolean; width?: number }> = {};
 		collectMeta(model.root, nodesMeta);
 		const frontmatter = applyMindmapData(model.frontmatterRaw, { nodes: nodesMeta });
 		let cursorLine = frontmatter ? frontmatter.split("\n").length : 0;

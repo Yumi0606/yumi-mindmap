@@ -30,7 +30,7 @@ function countHeadingTextMatches(root: MindNode, text: string, cfg: SerializeCon
  * duplicate node text elsewhere in the file can't confuse it.
  */
 export function findNodeLine(model: MindMapModel, nodeId: string, cfg: SerializeConfig = DEFAULT_SERIALIZE_CONFIG): number | null {
-	const nodesMeta: Record<string, { folded?: boolean; pos?: [number, number]; width?: number }> = {};
+	const nodesMeta: Record<string, { folded?: boolean; width?: number }> = {};
 	collectMeta(model.root, nodesMeta);
 	const frontmatter = applyMindmapData(model.frontmatterRaw, { nodes: nodesMeta });
 	let line = frontmatter ? frontmatter.split("\n").length : 0;
@@ -77,7 +77,7 @@ export function findNodeLine(model: MindMapModel, nodeId: string, cfg: Serialize
 export function resolveGoToTarget(model: MindMapModel, node: MindNode, cfg: SerializeConfig = DEFAULT_SERIALIZE_CONFIG): GoToTarget {
 	if (node === model.root && !model.hasExplicitRootHeading) return { kind: "unavailable" };
 
-	if (nodeHasPersistableMeta(node)) return { kind: "blockid", ref: node.id };
+	if (nodeHasPersistableMeta(node)) return { kind: "blockid", ref: node.blockId ?? node.id };
 
 	if (node.depth <= cfg.headingDepth && countHeadingTextMatches(model.root, node.text, cfg) === 1) {
 		return { kind: "heading", ref: node.text };

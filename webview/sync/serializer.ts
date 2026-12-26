@@ -13,7 +13,7 @@ export const DEFAULT_SERIALIZE_CONFIG: SerializeConfig = { headingDepth: 1 };
  * Single-pass O(n) string-builder output (addendum §4.2); frontmatter and
  * each node's `attachedContent` are re-emitted verbatim for round-trip
  * fidelity (N2/N3). Nodes with persistable metadata (fold state R13,
- * manual position R12) get a ` ^blockid` suffix and an entry in the
+ * fixed width) get a ` ^blockid` suffix and an entry in the
  * frontmatter `mindmap:` block.
  *
  * Precondition: call `ensurePersistentIds(model.root, model.byId)` first —
@@ -27,7 +27,7 @@ export function serializeMindMap(model: MindMapModel, cfg: SerializeConfig = DEF
 	const lines: string[] = [];
 	if (frontmatter) lines.push(frontmatter);
 
-	lines.push(`# ${model.root.text}`);
+	lines.push("# " + model.root.text + suffixFor(model.root));
 	if (model.root.attachedContent) lines.push(...model.root.attachedContent);
 
 	for (const child of model.root.children) {
@@ -40,9 +40,8 @@ export function serializeMindMap(model: MindMapModel, cfg: SerializeConfig = DEF
 /** Exported for `goToSection.ts`'s line-number fallback, which needs the exact same frontmatter-line-count this function's caller (`serializeMindMap`) produces, without re-running the whole serialize pass. */
 export function collectMeta(node: MindNode, out: Record<string, NodeMeta>): void {
 	if (nodeHasPersistableMeta(node)) {
-		out[node.id] = {
+		out[node.blockId ?? node.id] = {
 			folded: node.folded || undefined,
-			pos: node.manualPos ? [node.manualPos.x, node.manualPos.y] : undefined,
 			width: node.manualWidth,
 			externalRef: node.externalRelationTarget || undefined,
 			badge: node.statusBadge,
@@ -80,8 +79,12 @@ export function serializeSubtrees(nodes: MindNode[]): string {
 	return nodes.map(serializeSubtree).join("\n");
 }
 
+function suffixFor(node: MindNode): string {
+	return nodeHasPersistableMeta(node) ? " ^" + (node.blockId ?? node.id) : "";
+}
+
 function serializeNode(node: MindNode, cfg: SerializeConfig, lines: string[]): void {
-	const suffix = nodeHasPersistableMeta(node) ? ` ^${node.id}` : "";
+	const suffix = suffixFor(node);
 	if (node.depth <= cfg.headingDepth) {
 		const headingLevel = node.depth + 1; // root is depth 0 -> H1, so depth d -> H(d+1)
 		lines.push(`${"#".repeat(headingLevel)} ${node.text}${suffix}`);

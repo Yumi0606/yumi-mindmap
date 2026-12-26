@@ -121,7 +121,6 @@ describe("externalRelationTarget durability (R4 fix, sync/foreignRelation.ts's c
 		branch.externalRelationTarget = true;
 		expect(nodeHasPersistableMeta(branch)).toBe(true);
 		expect(branch.folded).toBe(false);
-		expect(branch.manualPos).toBeUndefined();
 		expect(branch.manualWidth).toBeUndefined();
 	});
 
@@ -135,10 +134,10 @@ describe("externalRelationTarget durability (R4 fix, sync/foreignRelation.ts's c
 		branch.externalRelationTarget = true;
 
 		ensurePersistentIds(model.root, model.byId, () => "extref1");
-		expect(branch.id).toBe("extref1");
+		expect(branch.blockId).toBe("extref1");
 
 		const meta: Record<string, { folded?: boolean; pos?: [number, number]; width?: number; externalRef?: boolean }> = {};
-		meta[branch.id] = { externalRef: branch.externalRelationTarget || undefined };
+		meta[branch.blockId!] = { externalRef: branch.externalRelationTarget || undefined };
 		const frontmatter = applyMindmapData(null, { nodes: meta });
 		expect(frontmatter).toContain("externalRef: true");
 
@@ -162,8 +161,8 @@ describe("ensurePersistentIds", () => {
 		branch.children.push({ id: "child-synthetic", text: "x", children: [], parent: branch, depth: 2, folded: false, subtreeCount: 0 });
 
 		ensurePersistentIds(model.root, model.byId, () => "fixedid1");
-		expect(branch.id).toBe("fixedid1");
-		expect(model.byId.get("fixedid1")).toBe(branch);
+		expect(branch.blockId).toBe("fixedid1");
+		expect(model.byId.get(branch.id)).toBe(branch);
 	});
 
 	it("does not touch a node that already has a non-synthetic id", () => {
@@ -188,7 +187,7 @@ describe("ensurePersistentIds", () => {
 		const ids = ["dup", "dup", "unique2"];
 		ensurePersistentIds(model.root, model.byId, () => ids[call++]);
 		const [a, b] = model.root.children;
-		expect(new Set([a.id, b.id]).size).toBe(2);
+		expect(new Set([a.blockId, b.blockId]).size).toBe(2);
 	});
 
 	it("mints a persistent id for a node whose only persistable metadata is being a relation target (R1a item 2)", () => {
@@ -197,8 +196,8 @@ describe("ensurePersistentIds", () => {
 		branch.isRelationTarget = true;
 
 		ensurePersistentIds(model.root, model.byId, () => "reltarget1");
-		expect(branch.id).toBe("reltarget1");
-		expect(model.byId.get("reltarget1")).toBe(branch);
+		expect(branch.blockId).toBe("reltarget1");
+		expect(model.byId.get(branch.id)).toBe(branch);
 	});
 });
 
@@ -215,7 +214,7 @@ describe("nodeHasPersistableMeta (R1a item 2: relation-target extension)", () =>
 });
 
 describe("forcePersistentId (R1a item 6: relation authoring)", () => {
-	it("mints and returns a fresh persistent id for a node with a synthetic id, updating byId", () => {
+	it("mints and returns a fresh persistent id for a node with a synthetic id, keeping the runtime identity", () => {
 		const { model, branch } = makeBranch();
 		const oldId = branch.id;
 		expect(isSyntheticId(oldId)).toBe(true);
@@ -223,9 +222,9 @@ describe("forcePersistentId (R1a item 6: relation authoring)", () => {
 		const newId = forcePersistentId(branch, model.byId, () => "forcedid1");
 
 		expect(newId).toBe("forcedid1");
-		expect(branch.id).toBe("forcedid1");
-		expect(model.byId.get("forcedid1")).toBe(branch);
-		expect(model.byId.has(oldId)).toBe(false);
+		expect(branch.blockId).toBe("forcedid1");
+		expect(model.byId.get(branch.id)).toBe(branch);
+		expect(model.byId.get(oldId)).toBe(branch);
 	});
 
 	it("is a no-op returning the existing id when the node already has a non-synthetic id", () => {

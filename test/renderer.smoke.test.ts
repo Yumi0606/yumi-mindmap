@@ -495,11 +495,9 @@ describe("SvgRenderer", () => {
 		// Previously every pointerdown was treated like a left-click (no button
 		// check), so capturePointer could retarget the synthesized contextmenu
 		// event and break the node context menu.
-		let moved = false;
 		let resized = false;
 		let reordered = false;
 		const { model, container } = mount(["# Root", "## Branch A"].join("\n"), { mode: "right-only" }, (r) => {
-			r.setManualMoveHandler(() => (moved = true));
 			r.setManualWidthHandler(() => (resized = true));
 			r.setReorderHandler(() => (reordered = true));
 		});
@@ -510,32 +508,28 @@ describe("SvgRenderer", () => {
 		svg.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 2, altKey: true, clientX: 200, clientY: 200, pointerId: 1 }));
 		svg.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 2, altKey: true, clientX: 200, clientY: 200, pointerId: 1 }));
 
-		expect(moved).toBe(false);
 		expect(resized).toBe(false);
 		expect(reordered).toBe(false);
 	});
 
 	describe("drag interactions", () => {
-		it("Alt+drag reports a manual-move with the position offset by the drag delta (scaled)", () => {
-			const model = buildModel(["# Root", "## Branch A"].join("\n"));
-			const branch = model.root.children[0];
-			const startX = branch.layout!.x;
-			const startY = branch.layout!.y;
-
-			let moved: { nodeId: string; pos: { x: number; y: number } } | null = null;
-			const { container } = mountModel(model, (r) => r.setManualMoveHandler((nodeId, pos) => (moved = { nodeId, pos })));
-
-			const nodeG = container.querySelector(`[data-node-id="${branch.id}"]`)!;
-			nodeG.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, altKey: true, clientX: 100, clientY: 100, pointerId: 1 }));
-			const svg = container.querySelector(".mm-svg")!;
-			svg.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, altKey: true, clientX: 140, clientY: 130, pointerId: 1 }));
-			svg.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, altKey: true, clientX: 140, clientY: 130, pointerId: 1 }));
-
-			expect(moved).not.toBeNull();
-			expect(moved!.nodeId).toBe(branch.id);
-			// scale is 1 at mount time, so the offset is the raw client delta.
-			expect(moved!.pos.x).toBeCloseTo(startX + 40);
-			expect(moved!.pos.y).toBeCloseTo(startY + 30);
+		it.each(["pointercancel","lostpointercapture"])("cancels resize on %s and ignores unrelated pointers", event => {
+			const commit = vi.fn(), preview = vi.fn();
+			const { container } = mount("# Root\n- A", undefined, r => {
+				r.setManualWidthHandler(commit);
+				r.setWidthPreview(preview);
+			});
+			const handle = container.querySelector(".mm-resize-handle")!;
+			const fire = (type:string, pointerId:number, clientX:number) =>
+				handle.dispatchEvent(new PointerEvent(type, { bubbles:true, pointerId, clientX }));
+			fire("pointerdown",1,10);
+			fire("pointermove",1,80);
+			fire("pointerup",2,80);
+			expect(commit).not.toHaveBeenCalled();
+			fire(event,1,80);
+			fire("pointerup",1,80);
+			expect(preview).toHaveBeenCalledWith(expect.any(String));
+			expect(commit).not.toHaveBeenCalled();
 		});
 
 		it("dragging a node's resize handle reports the final width, growing outward from the parent (right side)", () => {
@@ -567,9 +561,9 @@ describe("SvgRenderer", () => {
 			expect(resized).toBe(false);
 		});
 
-		it("a small pointer movement below the drag threshold does not trigger a manual move", () => {
+		it("a small pointer movement below the drag threshold does not trigger a reorder", () => {
 			let moved = false;
-			const { model, container } = mount(["# Root", "## Branch A"].join("\n"), undefined, (r) => r.setManualMoveHandler(() => (moved = true)));
+			const { model, container } = mount(["# Root", "## Branch A"].join("\n"), undefined, (r) => r.setReorderHandler(() => (moved = true)));
 			const branch = model.root.children[0];
 			const nodeG = container.querySelector(`[data-node-id="${branch.id}"]`)!;
 			nodeG.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, altKey: true, clientX: 100, clientY: 100, pointerId: 1 }));

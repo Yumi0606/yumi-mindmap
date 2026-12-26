@@ -316,7 +316,7 @@ describe("webview bootstrap (main.ts) — M3 feature wiring", () => {
 		expect(nodeTexts()).toEqual(expect.arrayContaining(["child three"]));
 	});
 
-	it("Alt+drag on a node pins it to a manual position, persisted as frontmatter 'pos:' metadata on write-back", () => {
+	it("Alt+drag onto blank space cancels without persisting a position", () => {
 		resetTree();
 		const nodeG = findNodeEl("child one");
 
@@ -325,7 +325,7 @@ describe("webview bootstrap (main.ts) — M3 feature wiring", () => {
 		svg.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, altKey: true, clientX: 160, clientY: 140, pointerId: 1 }));
 		svg.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, altKey: true, clientX: 160, clientY: 140, pointerId: 1 }));
 
-		expect(flushedWriteText()).toContain("pos: [");
+		expect(flushedWriteText()).toBe("");
 	});
 
 	it("dragging a node's resize handle sets a manual wrap width, persisted as frontmatter 'width:' metadata on write-back", () => {

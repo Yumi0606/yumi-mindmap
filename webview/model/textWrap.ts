@@ -7,7 +7,7 @@ export interface WordToken {
 	spaceBefore: boolean;
 }
 
-/** Flattens link-aware segments into individual words, each still carrying its source link (if any) so wrapping can break between words without losing link click targets. */
+/** Approximate half-width units, shared by layout and SVG rendering. */
 function units(text: string): number {
 	let n = 0;
 	for (const ch of text) n += /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff01-\uff60]|\p{Extended_Pictographic}/u.test(ch) ? 2 : 1;
@@ -58,8 +58,17 @@ export function wrapTokens(tokens: WordToken[], maxCharsPerLine: number): WordTo
 	return lines;
 }
 
-export function wrapText(text: string, maxCharsPerLine: number): WordToken[][] {
-	return wrapTokens(tokenize(text), maxCharsPerLine);
+export function wrapText(text: string, maxCharsPerLine: number, fixed = false): WordToken[][] {
+	const tokens = tokenize(text);
+	if (!fixed) return wrapTokens(tokens, maxCharsPerLine);
+	// A manually narrowed node must also fit long API names and link labels.
+	const parts = tokens.flatMap(token => {
+		if (units(token.text) <= maxCharsPerLine) return [token];
+		return Array.from(token.text, (ch, i) => ({
+			text: ch, link: token.link, spaceBefore: i === 0 && token.spaceBefore,
+		}));
+	});
+	return wrapTokens(parts, maxCharsPerLine);
 }
 
 /** Character length of a line as it would actually be displayed (words + one space between each). */

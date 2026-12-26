@@ -47,7 +47,7 @@ describe("resolveGoToTarget", () => {
 		ensurePersistentIds(model.root, model.byId);
 
 		const target = resolveGoToTarget(model, branchA);
-		expect(target).toEqual({ kind: "blockid", ref: branchA.id });
+		expect(target).toEqual({ kind: "blockid", ref: branchA.blockId });
 	});
 
 	it("uses a heading-text target for an unpinned heading with unique text", () => {

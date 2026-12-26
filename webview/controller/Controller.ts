@@ -7,8 +7,6 @@ import {
 	restoreNode,
 	setFolded,
 	setStatusBadge,
-	setManualPosition,
-	clearManualPosition,
 	setManualWidth,
 	clearManualWidth,
 	moveNode,
@@ -215,18 +213,23 @@ export class Controller {
 		this.emitChange();
 	}
 
+	private insertOne(create: () => MindNode): string {
+		let removed: RemovedNodeRecord | undefined;
+		let created!: MindNode;
+		this.stack.execute({
+			do: () => {
+				if (removed) restoreNode(this.model, removed);
+				else created = create();
+			},
+			undo: () => { removed = deleteNode(this.model, created.id); },
+		});
+		return created.id;
+	}
+
 	/** Tab (R2): new child of the selected node (or root if nothing selected), immediately editable. */
 	addChildToSelected(): void {
 		const parentId = this.selectedId ?? this.model.root.id;
-		let createdId = "";
-		this.stack.execute({
-			do: () => {
-				createdId = addChild(this.model, parentId, "").id;
-			},
-			undo: () => {
-				if (createdId) deleteNode(this.model, createdId);
-			},
-		});
+		const createdId = this.insertOne(() => addChild(this.model, parentId, ""));
 		this.setPrimarySelection(createdId);
 		this.emitChange();
 		this.emitEditRequest(createdId);
@@ -243,15 +246,7 @@ export class Controller {
 	 */
 	pasteImageAsChild(embedText: string): void {
 		const parentId = this.selectedId ?? this.model.root.id;
-		let createdId = "";
-		this.stack.execute({
-			do: () => {
-				createdId = addChild(this.model, parentId, embedText).id;
-			},
-			undo: () => {
-				if (createdId) deleteNode(this.model, createdId);
-			},
-		});
+		const createdId = this.insertOne(() => addChild(this.model, parentId, embedText));
 		this.setPrimarySelection(createdId);
 		this.emitChange();
 	}
@@ -262,15 +257,7 @@ export class Controller {
 		const node = this.model.byId.get(this.selectedId);
 		if (!node || !node.parent) return;
 		const anchorId = this.selectedId;
-		let createdId = "";
-		this.stack.execute({
-			do: () => {
-				createdId = addSibling(this.model, anchorId, "", position).id;
-			},
-			undo: () => {
-				if (createdId) deleteNode(this.model, createdId);
-			},
-		});
+		const createdId = this.insertOne(() => addSibling(this.model, anchorId, "", position));
 		this.setPrimarySelection(createdId);
 		this.emitChange();
 		this.emitEditRequest(createdId);
@@ -410,28 +397,14 @@ export class Controller {
 		this.setStatusBadge(nodeId, node.statusBadge === badge ? undefined : badge);
 	}
 
-	/** Alt+drag (R12): pins a node to an absolute position, excluding it from auto-balance. */
-	setManualPosition(nodeId: string, pos: { x: number; y: number }): void {
-		const node = this.model.byId.get(nodeId);
-		if (!node) return;
-		const before = node.manualPos;
-		this.stack.execute({
-			do: () => setManualPosition(this.model, nodeId, pos),
-			undo: () => {
-				if (before) setManualPosition(this.model, nodeId, before);
-				else clearManualPosition(this.model, nodeId);
-			},
-		});
-		this.emitChange();
-	}
-
 	/** Drag-resize: pins a node's wrap width, overriding the default character-count wrap width. */
-	setManualWidth(nodeId: string, width: number): void {
+	setManualWidth(nodeId: string, width?: number): void {
 		const node = this.model.byId.get(nodeId);
 		if (!node) return;
 		const before = node.manualWidth;
+		if (before === width || (width !== undefined && (!Number.isFinite(width) || width <= 0))) return;
 		this.stack.execute({
-			do: () => setManualWidth(this.model, nodeId, width),
+			do: () => width === undefined ? clearManualWidth(this.model, nodeId) : setManualWidth(this.model, nodeId, width),
 			undo: () => {
 				if (before !== undefined) setManualWidth(this.model, nodeId, before);
 				else clearManualWidth(this.model, nodeId);
@@ -455,6 +428,9 @@ export class Controller {
 		const node = this.model.byId.get(nodeId);
 		const target = this.model.byId.get(targetId);
 		if (!node || !node.parent || !target) return;
+		for (let cur: MindNode | null = target; cur; cur = cur.parent) {
+			if (cur === node) return;
+		}
 		const oldParentId = node.parent.id;
 		const oldIndex = node.parent.children.indexOf(node);
 
@@ -470,9 +446,22 @@ export class Controller {
 			if (newParentId === oldParentId && oldIndex < targetIndex) newIndex -= 1;
 		}
 
+		const parent = this.model.byId.get(newParentId)!;
+		const unfold = parent.folded && position === "inside";
+		const index = newIndex ?? parent.children.length - Number(newParentId === oldParentId);
+		if (!unfold && newParentId === oldParentId && index === oldIndex) return;
+		const side = node.branchSide;
 		this.stack.execute({
-			do: () => moveNode(this.model, nodeId, newParentId, newIndex),
-			undo: () => moveNode(this.model, nodeId, oldParentId, oldIndex),
+			do: () => {
+				moveNode(this.model, nodeId, newParentId, index);
+				node.branchSide = parent.parent ? undefined : target.branchSide;
+				if (unfold) setFolded(this.model, parent.id, false);
+			},
+			undo: () => {
+				moveNode(this.model, nodeId, oldParentId, oldIndex);
+				node.branchSide = side;
+				if (unfold) setFolded(this.model, parent.id, true);
+			},
 		});
 		this.emitChange();
 	}
@@ -496,15 +485,14 @@ export class Controller {
 		this.moveNode(node.id, swapWith.id, direction === "up" ? "before" : "after");
 	}
 
-	/** "Rebalance" command (plan §9.3): clears every manual-position pin and sticky side assignment, undoably. */
+	/** "Rebalance" command (plan §9.3): clears sticky side assignment, undoably. */
 	rebalance(): void {
 		interface Snapshot {
-			manualPos?: { x: number; y: number };
 			branchSide?: "L" | "R";
 		}
 		const before = new Map<string, Snapshot>();
 		const snapshot = (node: MindNode) => {
-			before.set(node.id, { manualPos: node.manualPos, branchSide: node.branchSide });
+			before.set(node.id, { branchSide: node.branchSide });
 			node.children.forEach(snapshot);
 		};
 		snapshot(this.model.root);
@@ -515,7 +503,6 @@ export class Controller {
 				const restore = (node: MindNode) => {
 					const snap = before.get(node.id);
 					if (snap) {
-						node.manualPos = snap.manualPos;
 						node.branchSide = snap.branchSide;
 					}
 					node.children.forEach(restore);

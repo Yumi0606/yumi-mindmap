@@ -60,7 +60,6 @@ describe("serializeSubtree (plan item 06: tree copy to OS clipboard)", () => {
 		const model = parseMindMap(md, "fallback");
 		const branchA = model.root.children[0];
 		branchA.folded = true; // would normally earn a ^blockid suffix on serializeMindMap
-		branchA.manualPos = { x: 10, y: 20 };
 		branchA.statusBadge = "done";
 
 		const text = serializeSubtree(branchA);

@@ -35,7 +35,8 @@ export interface MindNode {
 	statusBadge?: string;
 	/** Sticky left/right assignment for a first-level branch (R11) — set once, never auto-reassigned; see DECISIONS.md "sticky sides". */
 	branchSide?: "L" | "R";
-	manualPos?: { x: number; y: number };
+	/** Markdown identity, independent of the stable runtime id. */
+	blockId?: string;
 	/** Drag-resized wrap width override (px) — takes over from the default character-count wrap width until cleared. */
 	manualWidth?: number;
 	/** Descendant count, maintained incrementally on mutation — O(1) read for the fold badge (R14). */
@@ -81,7 +82,7 @@ export interface MindNode {
 	 * unrelated is edited). `externalRelationTarget` is instead loaded from
 	 * (and written to) this file's own `mindmap:` frontmatter — see
 	 * `sync/metadata.ts`'s `NodeMeta.externalRef` — so it survives exactly
-	 * the same way `folded`/`manualPos`/`manualWidth` do: independent of
+	 * the same way `folded`/`manualWidth` do: independent of
 	 * anything derived from the file's own content on that parse. Read by
 	 * `nodeHasPersistableMeta` (sync/metadata.ts) alongside `isRelationTarget`
 	 * so the node's block-id suffix keeps getting written either way.

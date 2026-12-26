@@ -11,7 +11,7 @@ describe("fold state persistence (end-to-end)", () => {
 
 		branch.folded = true;
 		ensurePersistentIds(model.root, model.byId, () => "abc123");
-		expect(branch.id).toBe("abc123");
+		expect(branch.blockId).toBe("abc123");
 
 		const md = serializeMindMap(model);
 		expect(md).toContain("## Branch A ^abc123");
@@ -31,7 +31,7 @@ describe("fold state persistence (end-to-end)", () => {
 	it("removes the block id and frontmatter entry once a node is unfolded", () => {
 		const model = parseMindMap(["# Root", "## Branch A ^abc123"].join("\n"), "fallback");
 		const branch = model.root.children[0];
-		expect(branch.id).toBe("abc123");
+		expect(branch.blockId).toBe("abc123");
 		expect(branch.folded).toBe(false); // no fold in this fixture's frontmatter, so false by default
 
 		// Simulate it having been folded+persisted, then unfolded again.
